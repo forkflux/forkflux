@@ -192,7 +192,11 @@ class AgentIdentityRepository:
         result = await self._session.execute(
             select(AgentIdentity)
             .where(_AGENT_ACTIVE_FILTER)
-            .options(selectinload(AgentIdentity.role_assignments).selectinload(AgentIdentityRole.target_role))
+            .options(
+                selectinload(
+                    AgentIdentity.role_assignments.and_(AgentIdentityRole.target_role.has(_ACTIVE_FILTER))
+                ).selectinload(AgentIdentityRole.target_role)
+            )
         )
         agents = list(result.scalars().all())
 
@@ -290,9 +294,11 @@ class AgentIdentityRoleRepository:
         rows = await self._session.execute(
             select(AgentIdentityRole.target_role_id)
             .join(AgentIdentity, AgentIdentity.id == AgentIdentityRole.agent_identity_id)
+            .join(TargetRole, TargetRole.id == AgentIdentityRole.target_role_id)
             .where(
                 AgentIdentityRole.agent_identity_id == agent_identity_id,
                 _AGENT_ACTIVE_FILTER,
+                _ACTIVE_FILTER,
             )
             .order_by(AgentIdentityRole.target_role_id.asc())
         )

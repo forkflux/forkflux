@@ -76,7 +76,10 @@
     }
 
     &--actions {
-      text-align: right;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
       white-space: nowrap;
     }
   }
@@ -106,15 +109,7 @@
     }
   }
 
-  // Spacing between adjacent action buttons in a row (e.g. "New Token" and
-  // "Edit", which both use the edit-btn style). The delete button already
-  // carries its own left margin.
-  &__edit-btn + &__edit-btn {
-    margin-left: 8px;
-  }
-
   &__revoke-btn {
-    margin-left: 8px;
     padding: 6px 12px;
     border-radius: var(--ff-radius);
     font-size: 0.8125rem;
@@ -146,7 +141,6 @@
   }
 
   &__delete-btn {
-    margin-left: 8px;
     padding: 6px 12px;
     border-radius: var(--ff-radius);
     font-size: 0.8125rem;

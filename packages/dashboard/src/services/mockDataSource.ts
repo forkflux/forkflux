@@ -567,8 +567,11 @@ export const mockDataSource: JobDataSource = {
 
     const label = agentLabel.trim();
 
-    // Client-side validation mirroring the backend's 255-char limit and
-    // the API data source — keeps mock and API behavior aligned.
+    // Client-side validation mirroring the backend's non-blank + 255-char
+    // limits and the API data source — keeps mock and API behavior aligned.
+    if (label.length === 0) {
+      throw new Error('Agent label is required.');
+    }
     if (label.length > MOCK_FIELD_MAX_LENGTH) {
       throw new Error(
         `Agent label must be at most ${MOCK_FIELD_MAX_LENGTH} characters.`,

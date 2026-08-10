@@ -499,6 +499,37 @@ describe('AgentsPage', () => {
       ).toBeChecked()
     })
 
+    it('warns about unresolved role keys while preserving resolved role selection', async () => {
+      const agentWithUnknownRole = createMockAgent({
+        id: 2,
+        agent_label: 'mixed-bot',
+        roles: [
+          { role_key: 'frontend', role_label: 'Frontend Engineer' },
+          { role_key: 'design', role_label: 'Designer' },
+        ],
+      })
+      fetchAgentsMock.mockResolvedValue([agentWithUnknownRole])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('mixed-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Edit agent mixed-bot' }),
+      )
+
+      expect(
+        screen.getByRole('dialog', { name: 'Edit Agent' }),
+      ).toBeInTheDocument()
+      // The unresolved role key is surfaced in the warning.
+      expect(
+        screen.getByText(/Some agent roles are no longer available: design/),
+      ).toBeInTheDocument()
+      // The resolvable frontend role (id 1) is still pre-checked.
+      expect(
+        screen.getByRole('checkbox', { name: /Frontend Engineer/ }),
+      ).toBeChecked()
+    })
+
     it('calls updateAgent with correct arguments on submit', async () => {
       fetchAgentsMock.mockResolvedValue([frontendAgent])
       renderWithRouter(<AgentsPage />)

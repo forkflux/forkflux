@@ -369,6 +369,49 @@ async def test_agent_identity_repository_list_with_roles_excludes_deleted_identi
     assert deleted_identity.agent_label not in by_label
 
 
+async def test_agent_identity_repository_list_with_roles_excludes_soft_deleted_role_assignments(
+    db_session: AsyncSession,
+) -> None:
+    active_role = await TargetRoleFactory.create(
+        db_session,
+        role_key="agent-with-roles-active-role",
+        role_label="Active role",
+    )
+    soft_deleted_role = await TargetRoleFactory.create(
+        db_session,
+        role_key="agent-with-roles-soft-deleted-role",
+        role_label="Soft deleted role",
+        is_deleted=True,
+    )
+    agent = await AgentIdentityFactory.create(
+        db_session,
+        agent_label="agent-with-soft-deleted-role",
+    )
+    await AgentIdentityRoleFactory.create(
+        db_session,
+        agent_identity_id=agent.id,
+        target_role_id=active_role.id,
+        agent_identity=agent,
+        target_role=active_role,
+    )
+    await AgentIdentityRoleFactory.create(
+        db_session,
+        agent_identity_id=agent.id,
+        target_role_id=soft_deleted_role.id,
+        agent_identity=agent,
+        target_role=soft_deleted_role,
+    )
+
+    repository = AgentIdentityRepository(session=db_session, trace_id="trace-123")
+    agents = await repository.list_with_roles()
+
+    by_label = {agent.agent_label: agent for agent in agents}
+    agent_with = by_label[agent.agent_label]
+
+    assert len(agent_with.role_assignments) == 1
+    assert agent_with.role_assignments[0].target_role.role_key == "agent-with-roles-active-role"
+
+
 async def test_agent_identity_role_repository_list_role_ids_for_agent_returns_empty_for_deleted_agent(
     db_session: AsyncSession,
 ) -> None:
@@ -388,3 +431,32 @@ async def test_agent_identity_role_repository_list_role_ids_for_agent_returns_em
     role_ids = await repository.list_role_ids_for_agent(agent_identity_id=deleted_identity.id)
 
     assert role_ids == []
+
+
+async def test_agent_identity_role_repository_list_role_ids_for_agent_excludes_soft_deleted_role(
+    db_session: AsyncSession,
+) -> None:
+    active_role = await TargetRoleFactory.create(
+        db_session,
+        role_key="agent-role-list-active-role",
+        role_label="Agent role list active role",
+    )
+    soft_deleted_role = await TargetRoleFactory.create(
+        db_session,
+        role_key="agent-role-list-soft-deleted-role",
+        role_label="Agent role list soft deleted role",
+        is_deleted=True,
+    )
+    identity = await AgentIdentityFactory.create(
+        db_session,
+        agent_label="agent-role-list-soft-deleted-identity",
+    )
+    repository = AgentIdentityRoleRepository(session=db_session, trace_id="trace-123")
+    await repository.assign(dto=AgentIdentityRoleAssign(agent_identity_id=identity.id, target_role_id=active_role.id))
+    await repository.assign(
+        dto=AgentIdentityRoleAssign(agent_identity_id=identity.id, target_role_id=soft_deleted_role.id)
+    )
+
+    role_ids = await repository.list_role_ids_for_agent(agent_identity_id=identity.id)
+
+    assert role_ids == [active_role.id]

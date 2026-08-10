@@ -193,16 +193,25 @@ export function AgentsPage() {
    * The list `Agent` only carries `role_key`/`role_label` summaries (no role
    * IDs), but the update endpoint needs `target_role_ids`. We map each of the
    * agent's `role_key`s to its `id` in the loaded roles list to pre-check the
-   * corresponding checkboxes.
+   * corresponding checkboxes. Any role key with no matching role (e.g. a
+   * soft-deleted role) is surfaced as a warning so the user knows it will be
+   * dropped on save.
    */
   function openEditForm(agent: Agent) {
+    const unresolvedRoleKeys = agent.roles
+      .map((r) => r.role_key)
+      .filter((key) => !roles.some((role) => role.role_key === key))
     const roleIds = agent.roles
       .map((r) => roles.find((role) => role.role_key === r.role_key)?.id)
       .filter((id): id is number => id !== undefined)
     setEditAgent(agent)
     setEditLabel(agent.agent_label)
     setEditSelectedRoleIds(roleIds)
-    setEditError(null)
+    setEditError(
+      unresolvedRoleKeys.length > 0
+        ? `Some agent roles are no longer available: ${unresolvedRoleKeys.join(', ')}. They will be removed if you save.`
+        : null,
+    )
     setEditOpen(true)
   }
 

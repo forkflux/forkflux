@@ -16,8 +16,6 @@ from alembic.config import Config
 from rich.console import Console
 from rich.table import Table
 
-from forkflux_api.agents.models import AgentIdentity, TargetRole
-
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,6 +28,7 @@ from forkflux_api.agents.exceptions import (
     AgentIdentityRoleConflictError,
     TargetRoleConflictError,
 )
+from forkflux_api.agents.models import AgentIdentity, TargetRole
 from forkflux_api.agents.repositories import (
     AgentApiTokenRepository,
     AgentIdentityRepository,

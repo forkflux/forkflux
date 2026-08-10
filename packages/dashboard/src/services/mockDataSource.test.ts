@@ -550,17 +550,24 @@ describe('mockDataSource', () => {
 
     it('resolves multiple role IDs to role summaries', async () => {
       // Create a second role first so we can select both.
-      await mockDataSource.createRole('backend', 'Backend Engineer')
+      const backendRole = await mockDataSource.createRole(
+        'backend',
+        'Backend Engineer',
+      )
 
-      const result = await mockDataSource.createAgent('multi-bot', [1])
+      const result = await mockDataSource.createAgent('multi-bot', [
+        1,
+        backendRole.id,
+      ])
 
-      // The created agent should have the frontend role resolved.
-      expect(result.target_role_ids).toEqual([1])
+      // The created agent should have both roles resolved.
+      expect(result.target_role_ids).toEqual([1, backendRole.id])
 
       const agents = await mockDataSource.fetchAgents()
       const created = agents.find((a) => a.agent_label === 'multi-bot')
       expect(created!.roles).toEqual([
         { role_key: 'frontend', role_label: 'Frontend Engineer' },
+        { role_key: 'backend', role_label: 'Backend Engineer' },
       ])
     })
 
@@ -639,6 +646,12 @@ describe('mockDataSource', () => {
       await expect(
         mockDataSource.updateAgent(1, 'a'.repeat(256), [1]),
       ).rejects.toThrow('Agent label must be at most 255 characters.')
+    })
+
+    it('throws when agent_label is blank after trimming', async () => {
+      await expect(
+        mockDataSource.updateAgent(1, '   ', [1]),
+      ).rejects.toThrow('Agent label is required.')
     })
 
     it('throws when target_role_ids is empty', async () => {

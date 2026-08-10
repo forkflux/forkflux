@@ -194,6 +194,81 @@
         }
       }
     },
+    "/api/v1/ui/agents/{agent_id}/tokens": {
+      "post": {
+        "tags": [
+          "ui"
+        ],
+        "summary": "Create Agent Token",
+        "operationId": "create_agent_token_api_v1_ui_agents__agent_id__tokens_post",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Agent Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateAgentTokenResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ui"
+        ],
+        "summary": "Remove Agent Token",
+        "operationId": "remove_agent_token_api_v1_ui_agents__agent_id__tokens_delete",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Agent Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ui/agents/{agent_id}": {
       "patch": {
         "tags": [
@@ -232,6 +307,39 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ui"
+        ],
+        "summary": "Delete Agent",
+        "operationId": "delete_agent_api_v1_ui_agents__agent_id__delete",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Agent Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -1258,6 +1366,24 @@
           "api_token"
         ],
         "title": "CreateAgentResponse"
+      },
+      "CreateAgentTokenResponse": {
+        "properties": {
+          "agent_id": {
+            "type": "integer",
+            "title": "Agent Id"
+          },
+          "api_token": {
+            "type": "string",
+            "title": "Api Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent_id",
+          "api_token"
+        ],
+        "title": "CreateAgentTokenResponse"
       },
       "CreateProfileRequest": {
         "properties": {
