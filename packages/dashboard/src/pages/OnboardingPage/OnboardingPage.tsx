@@ -78,7 +78,6 @@ export function OnboardingPage() {
 
   // ── step 2: agent creation ────────────────────────────────────
   const [agentLabel, setAgentLabel] = useState('')
-  const [toolFamily, setToolFamily] = useState('')
   const [selectedRoleIds, setSelectedRoleIds] = useState<number[]>([])
   const [creatingAgent, setCreatingAgent] = useState(false)
   const [agentError, setAgentError] = useState<string | null>(null)
@@ -203,7 +202,6 @@ export function OnboardingPage() {
     try {
       const result = await jobService.createAgent(
         trimmedLabel,
-        toolFamily.trim() || null,
         selectedRoleIds,
       )
       setCreatedAgent(result)
@@ -248,13 +246,10 @@ export function OnboardingPage() {
 
   /** Reset the agent form so the user can add another agent. */
   function handleAddAnotherAgent() {
-    const label = createdAgent
     setCreatedAgent(null)
     // Refresh the list so the new agent appears in the table.
     void refreshAgents()
-    // Preserve label for convenience if user wants same tool family.
     setAgentLabel('')
-    setToolFamily(label?.tool_family ?? toolFamily)
     setSelectedRoleIds([])
     setAgentError(null)
   }
@@ -622,19 +617,6 @@ export function OnboardingPage() {
                   required
                   aria-describedby={(agentError || (agentsError && agentsFetchedAt)) ? 'onb-agent-error' : undefined}
                   aria-invalid={(agentError || (agentsError && agentsFetchedAt)) ? true : undefined}
-                />
-
-                <label className="ff-onboarding__label" htmlFor="onb-tool-family">
-                  Tool Family
-                </label>
-                <input
-                  id="onb-tool-family"
-                  type="text"
-                  className="ff-onboarding__input"
-                  value={toolFamily}
-                  onChange={(e) => setToolFamily(e.target.value)}
-                  placeholder="e.g. playwright (optional)"
-                  disabled={creatingAgent}
                 />
 
                 <fieldset className="ff-onboarding__fieldset">

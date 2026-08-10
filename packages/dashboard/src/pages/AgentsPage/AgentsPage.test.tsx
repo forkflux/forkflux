@@ -6,6 +6,8 @@ import {
   createMockAgent,
   createMockRole,
   createMockCreateAgentResponse,
+  createMockCreateAgentTokenResponse,
+  createMockUpdateAgentResponse,
 } from '../../test/utils'
 import { resetStore } from '../../store/index'
 import '@testing-library/jest-dom/vitest'
@@ -17,6 +19,10 @@ const { mockService } = vi.hoisted(() => {
     fetchAgents: vi.fn(),
     fetchRoles: vi.fn(),
     createAgent: vi.fn(),
+    updateAgent: vi.fn(),
+    deleteAgent: vi.fn(),
+    createAgentToken: vi.fn(),
+    removeAgentToken: vi.fn(),
   }
   return { mockService: service }
 })
@@ -28,6 +34,10 @@ vi.mock('@job-service', () => ({
 const fetchAgentsMock = vi.mocked(mockService.fetchAgents)
 const fetchRolesMock = vi.mocked(mockService.fetchRoles)
 const createAgentMock = vi.mocked(mockService.createAgent)
+const updateAgentMock = vi.mocked(mockService.updateAgent)
+const deleteAgentMock = vi.mocked(mockService.deleteAgent)
+const createAgentTokenMock = vi.mocked(mockService.createAgentToken)
+const removeAgentTokenMock = vi.mocked(mockService.removeAgentToken)
 
 const MOCK_ROLES = [
   createMockRole({ id: 1, role_key: 'frontend', role_label: 'Frontend Engineer' }),
@@ -43,6 +53,12 @@ describe('AgentsPage', () => {
     fetchAgentsMock.mockResolvedValue([])
     fetchRolesMock.mockResolvedValue(MOCK_ROLES)
     createAgentMock.mockResolvedValue(createMockCreateAgentResponse())
+    updateAgentMock.mockResolvedValue(createMockUpdateAgentResponse())
+    deleteAgentMock.mockResolvedValue(undefined)
+    createAgentTokenMock.mockResolvedValue(
+      createMockCreateAgentTokenResponse(),
+    )
+    removeAgentTokenMock.mockResolvedValue(undefined)
   })
 
   afterEach(() => {
@@ -110,19 +126,17 @@ describe('AgentsPage', () => {
   })
 
   describe('data rendering', () => {
-    it('renders agent rows with label, roles, tool family, and created date', async () => {
+    it('renders agent rows with label, roles, and created date', async () => {
       fetchAgentsMock.mockResolvedValue([
         createMockAgent({
           id: 1,
           agent_label: 'frontend-bot',
-          tool_family: 'playwright',
           created_at: '2026-07-16T10:00:00Z',
           roles: [{ role_key: 'frontend', role_label: 'Frontend Engineer' }],
         }),
         createMockAgent({
           id: 2,
           agent_label: 'backend-bot',
-          tool_family: 'codex',
           created_at: '2026-07-17T12:30:00Z',
           roles: [{ role_key: 'backend', role_label: 'Backend Engineer' }],
         }),
@@ -131,26 +145,6 @@ describe('AgentsPage', () => {
       await waitFor(() => {
         expect(screen.getByText('frontend-bot')).toBeInTheDocument()
         expect(screen.getByText('backend-bot')).toBeInTheDocument()
-        expect(screen.getByText('playwright')).toBeInTheDocument()
-        expect(screen.getByText('codex')).toBeInTheDocument()
-      })
-    })
-
-    it('shows em-dash for agents with no tool family', async () => {
-      fetchAgentsMock.mockResolvedValue([
-        createMockAgent({
-          id: 1,
-          agent_label: 'no-tools-agent',
-          tool_family: null,
-          roles: [{ role_key: 'frontend', role_label: 'Frontend Engineer' }],
-        }),
-      ])
-      renderWithRouter(<AgentsPage />)
-      await waitFor(() => {
-        expect(screen.getByText('no-tools-agent')).toBeInTheDocument()
-        // Two em-dashes: one for the null tool family, one for the roles
-        // column is populated so only the tool-family cell renders a dash.
-        expect(screen.getByText('—')).toBeInTheDocument()
       })
     })
 
@@ -219,7 +213,6 @@ describe('AgentsPage', () => {
         screen.getByRole('dialog', { name: 'New Agent' }),
       ).toBeInTheDocument()
       expect(screen.getByLabelText(/Agent Label/i)).toBeInTheDocument()
-      expect(screen.getByLabelText(/Tool Family/i)).toBeInTheDocument()
     })
 
     it('renders role checkboxes from fetched roles', async () => {
@@ -287,36 +280,11 @@ describe('AgentsPage', () => {
       fireEvent.change(screen.getByLabelText(/Agent Label/i), {
         target: { value: 'my-new-bot' },
       })
-      fireEvent.change(screen.getByLabelText(/Tool Family/i), {
-        target: { value: 'playwright' },
-      })
       fireEvent.click(screen.getByText('Frontend Engineer'))
       fireEvent.click(screen.getByText('Create Agent'))
 
       await waitFor(() => {
-        expect(createAgentMock).toHaveBeenCalledWith(
-          'my-new-bot',
-          'playwright',
-          [1],
-        )
-      })
-    })
-
-    it('sends null for empty tool family', async () => {
-      renderWithRouter(<AgentsPage />)
-      await waitFor(() => {
-        expect(screen.getByText('+ New Agent')).toBeInTheDocument()
-      })
-      fireEvent.click(screen.getByText('+ New Agent'))
-
-      fireEvent.change(screen.getByLabelText(/Agent Label/i), {
-        target: { value: 'my-bot' },
-      })
-      fireEvent.click(screen.getByText('Backend Engineer'))
-      fireEvent.click(screen.getByText('Create Agent'))
-
-      await waitFor(() => {
-        expect(createAgentMock).toHaveBeenCalledWith('my-bot', null, [2])
+        expect(createAgentMock).toHaveBeenCalledWith('my-new-bot', [1])
       })
     })
 
@@ -490,6 +458,535 @@ describe('AgentsPage', () => {
       })
       // Should NOT show the "✓ Copied" success state.
       expect(screen.queryByText('✓ Copied')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('edit agent flow', () => {
+    const frontendAgent = createMockAgent({
+      id: 1,
+      agent_label: 'frontend-bot',
+      roles: [{ role_key: 'frontend', role_label: 'Frontend Engineer' }],
+    })
+
+    it('shows an Edit button for each agent row', async () => {
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      expect(
+        screen.getByRole('button', { name: 'Edit agent frontend-bot' }),
+      ).toBeInTheDocument()
+    })
+
+    it('opens the edit drawer pre-populated with the agent label and roles', async () => {
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Edit agent frontend-bot' }),
+      )
+
+      expect(
+        screen.getByRole('dialog', { name: 'Edit Agent' }),
+      ).toBeInTheDocument()
+      expect(screen.getByDisplayValue('frontend-bot')).toBeInTheDocument()
+      // The agent's frontend role (id 1) should be pre-checked.
+      expect(
+        screen.getByRole('checkbox', { name: /Frontend Engineer/ }),
+      ).toBeChecked()
+    })
+
+    it('calls updateAgent with correct arguments on submit', async () => {
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Edit agent frontend-bot' }),
+      )
+
+      fireEvent.change(screen.getByDisplayValue('frontend-bot'), {
+        target: { value: 'renamed-bot' },
+      })
+      fireEvent.click(screen.getByText('Save Changes'))
+
+      await waitFor(() => {
+        expect(updateAgentMock).toHaveBeenCalledWith(1, 'renamed-bot', [1])
+      })
+    })
+
+    it('refreshes agents list and closes drawer after successful update', async () => {
+      const updatedAgent = createMockAgent({
+        id: 1,
+        agent_label: 'renamed-bot',
+        roles: [{ role_key: 'frontend', role_label: 'Frontend Engineer' }],
+      })
+      fetchAgentsMock
+        .mockResolvedValueOnce([frontendAgent])
+        .mockResolvedValueOnce([updatedAgent])
+
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Edit agent frontend-bot' }),
+      )
+
+      fireEvent.change(screen.getByDisplayValue('frontend-bot'), {
+        target: { value: 'renamed-bot' },
+      })
+      fireEvent.click(screen.getByText('Save Changes'))
+
+      await waitFor(() => {
+        expect(fetchAgentsMock).toHaveBeenCalledTimes(2)
+        expect(screen.getByText('renamed-bot')).toBeInTheDocument()
+      })
+      // Drawer should be closed.
+      expect(
+        screen.queryByRole('dialog', { name: 'Edit Agent' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('shows error message when updateAgent rejects', async () => {
+      updateAgentMock.mockRejectedValue(
+        new Error('This agent no longer exists. Please refresh and try again.'),
+      )
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Edit agent frontend-bot' }),
+      )
+
+      fireEvent.change(screen.getByDisplayValue('frontend-bot'), {
+        target: { value: 'renamed-bot' },
+      })
+      fireEvent.click(screen.getByText('Save Changes'))
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(
+            'This agent no longer exists. Please refresh and try again.',
+          ),
+        ).toBeInTheDocument()
+      })
+      // Drawer stays open on error.
+      expect(
+        screen.getByRole('dialog', { name: 'Edit Agent' }),
+      ).toBeInTheDocument()
+    })
+
+    it('validates that agent label is required', async () => {
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Edit agent frontend-bot' }),
+      )
+
+      fireEvent.change(screen.getByDisplayValue('frontend-bot'), {
+        target: { value: '   ' },
+      })
+      fireEvent.click(screen.getByText('Save Changes'))
+
+      expect(
+        screen.getByText('Please provide an agent label.'),
+      ).toBeInTheDocument()
+      expect(updateAgentMock).not.toHaveBeenCalled()
+    })
+
+    it('validates that at least one role is selected', async () => {
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Edit agent frontend-bot' }),
+      )
+
+      // Uncheck the pre-selected frontend role.
+      fireEvent.click(
+        screen.getByRole('checkbox', { name: /Frontend Engineer/ }),
+      )
+      fireEvent.click(screen.getByText('Save Changes'))
+
+      expect(
+        screen.getByText('Please select at least one role.'),
+      ).toBeInTheDocument()
+      expect(updateAgentMock).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('delete agent flow', () => {
+    const frontendAgent = createMockAgent({
+      id: 1,
+      agent_label: 'frontend-bot',
+      roles: [{ role_key: 'frontend', role_label: 'Frontend Engineer' }],
+    })
+
+    it('shows a Delete button for each agent row', async () => {
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      expect(
+        screen.getByRole('button', { name: 'Delete agent frontend-bot' }),
+      ).toBeInTheDocument()
+    })
+
+    it('opens the delete confirmation drawer when Delete is clicked', async () => {
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Delete agent frontend-bot' }),
+      )
+
+      expect(
+        screen.getByRole('dialog', { name: 'Delete Agent' }),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText(/Are you sure you want to delete the agent/),
+      ).toBeInTheDocument()
+      // The label appears in both the table row and the confirmation drawer.
+      expect(screen.getAllByText('frontend-bot')).toHaveLength(2)
+    })
+
+    it('calls deleteAgent with the correct id on confirm', async () => {
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Delete agent frontend-bot' }),
+      )
+      fireEvent.click(screen.getByText('Confirm Delete'))
+
+      await waitFor(() => {
+        expect(deleteAgentMock).toHaveBeenCalledWith(1)
+      })
+    })
+
+    it('refreshes agents list and closes drawer after successful delete', async () => {
+      fetchAgentsMock
+        .mockResolvedValueOnce([frontendAgent])
+        .mockResolvedValueOnce([])
+
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Delete agent frontend-bot' }),
+      )
+      fireEvent.click(screen.getByText('Confirm Delete'))
+
+      await waitFor(() => {
+        expect(fetchAgentsMock).toHaveBeenCalledTimes(2)
+      })
+      // Drawer should be closed.
+      expect(
+        screen.queryByRole('dialog', { name: 'Delete Agent' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('shows error message and keeps drawer open when deleteAgent rejects', async () => {
+      deleteAgentMock.mockRejectedValue(
+        new Error('This agent no longer exists. Please refresh and try again.'),
+      )
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Delete agent frontend-bot' }),
+      )
+      fireEvent.click(screen.getByText('Confirm Delete'))
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(
+            'This agent no longer exists. Please refresh and try again.',
+          ),
+        ).toBeInTheDocument()
+      })
+      // Drawer stays open on error.
+      expect(
+        screen.getByRole('dialog', { name: 'Delete Agent' }),
+      ).toBeInTheDocument()
+    })
+  })
+
+  describe('new token flow', () => {
+    const frontendAgent = createMockAgent({
+      id: 1,
+      agent_label: 'frontend-bot',
+      roles: [{ role_key: 'frontend', role_label: 'Frontend Engineer' }],
+    })
+
+    it('shows a New Token button for each agent row', async () => {
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      expect(
+        screen.getByRole('button', { name: 'New token for agent frontend-bot' }),
+      ).toBeInTheDocument()
+    })
+
+    it('opens the new-token drawer when New Token is clicked', async () => {
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', { name: 'New token for agent frontend-bot' }),
+      )
+
+      expect(
+        screen.getByRole('dialog', { name: 'New Agent Token' }),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText(/Generate a new API token for the agent/),
+      ).toBeInTheDocument()
+      expect(screen.getByText('Generate Token')).toBeInTheDocument()
+    })
+
+    it('calls createAgentToken with the correct id on generate', async () => {
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', { name: 'New token for agent frontend-bot' }),
+      )
+      fireEvent.click(screen.getByText('Generate Token'))
+
+      await waitFor(() => {
+        expect(createAgentTokenMock).toHaveBeenCalledWith(1)
+      })
+    })
+
+    it('shows the token success view after generation', async () => {
+      createAgentTokenMock.mockResolvedValue(
+        createMockCreateAgentTokenResponse({
+          agent_id: 1,
+          api_token: 'ff_new_token_xyz',
+        }),
+      )
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', { name: 'New token for agent frontend-bot' }),
+      )
+      fireEvent.click(screen.getByText('Generate Token'))
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole('dialog', { name: 'Token Created' }),
+        ).toBeInTheDocument()
+      })
+      expect(screen.getByDisplayValue('ff_new_token_xyz')).toBeInTheDocument()
+      expect(
+        screen.getByText(/will not be shown again/i),
+      ).toBeInTheDocument()
+      expect(screen.getByText('Done')).toBeInTheDocument()
+    })
+
+    it('copies the generated token to clipboard when Copy is clicked', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      Object.assign(navigator, {
+        clipboard: { writeText },
+      })
+
+      createAgentTokenMock.mockResolvedValue(
+        createMockCreateAgentTokenResponse({
+          agent_id: 1,
+          api_token: 'ff_copy_new_token',
+        }),
+      )
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', { name: 'New token for agent frontend-bot' }),
+      )
+      fireEvent.click(screen.getByText('Generate Token'))
+
+      await waitFor(() => {
+        expect(screen.getByDisplayValue('ff_copy_new_token')).toBeInTheDocument()
+      })
+      fireEvent.click(screen.getByText('Copy'))
+
+      await waitFor(() => {
+        expect(writeText).toHaveBeenCalledWith('ff_copy_new_token')
+        expect(screen.getByText('✓ Copied')).toBeInTheDocument()
+      })
+    })
+
+    it('shows error message and keeps drawer open when createAgentToken rejects', async () => {
+      createAgentTokenMock.mockRejectedValue(
+        new Error('This agent no longer exists. Please refresh and try again.'),
+      )
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', { name: 'New token for agent frontend-bot' }),
+      )
+      fireEvent.click(screen.getByText('Generate Token'))
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(
+            'This agent no longer exists. Please refresh and try again.',
+          ),
+        ).toBeInTheDocument()
+      })
+      // Should still be on the confirmation view, not the token view.
+      expect(
+        screen.queryByRole('dialog', { name: 'Token Created' }),
+      ).not.toBeInTheDocument()
+    })
+  })
+
+  describe('revoke token flow', () => {
+    const frontendAgent = createMockAgent({
+      id: 1,
+      agent_label: 'frontend-bot',
+      roles: [{ role_key: 'frontend', role_label: 'Frontend Engineer' }],
+    })
+
+    it('shows a Revoke Token button for each agent row', async () => {
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      expect(
+        screen.getByRole('button', {
+          name: 'Revoke token for agent frontend-bot',
+        }),
+      ).toBeInTheDocument()
+    })
+
+    it('opens the revoke confirmation drawer when Revoke Token is clicked', async () => {
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Revoke token for agent frontend-bot',
+        }),
+      )
+
+      expect(
+        screen.getByRole('dialog', { name: 'Revoke Token' }),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText(/Are you sure you want to revoke the API token/),
+      ).toBeInTheDocument()
+      // The label appears in both the table row and the confirmation drawer.
+      expect(screen.getAllByText('frontend-bot')).toHaveLength(2)
+    })
+
+    it('calls removeAgentToken with the correct id on confirm', async () => {
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Revoke token for agent frontend-bot',
+        }),
+      )
+      fireEvent.click(screen.getByText('Confirm Revoke'))
+
+      await waitFor(() => {
+        expect(removeAgentTokenMock).toHaveBeenCalledWith(1)
+      })
+    })
+
+    it('refreshes agents list and closes drawer after successful revoke', async () => {
+      fetchAgentsMock
+        .mockResolvedValueOnce([frontendAgent])
+        .mockResolvedValueOnce([frontendAgent])
+
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Revoke token for agent frontend-bot',
+        }),
+      )
+      fireEvent.click(screen.getByText('Confirm Revoke'))
+
+      await waitFor(() => {
+        expect(fetchAgentsMock).toHaveBeenCalledTimes(2)
+      })
+      // Drawer should be closed.
+      expect(
+        screen.queryByRole('dialog', { name: 'Revoke Token' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('shows error message and keeps drawer open when removeAgentToken rejects', async () => {
+      removeAgentTokenMock.mockRejectedValue(
+        new Error('This agent no longer exists. Please refresh and try again.'),
+      )
+      fetchAgentsMock.mockResolvedValue([frontendAgent])
+      renderWithRouter(<AgentsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('frontend-bot')).toBeInTheDocument()
+      })
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Revoke token for agent frontend-bot',
+        }),
+      )
+      fireEvent.click(screen.getByText('Confirm Revoke'))
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(
+            'This agent no longer exists. Please refresh and try again.',
+          ),
+        ).toBeInTheDocument()
+      })
+      // Drawer stays open on error.
+      expect(
+        screen.getByRole('dialog', { name: 'Revoke Token' }),
+      ).toBeInTheDocument()
     })
   })
 })

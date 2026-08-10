@@ -16,7 +16,6 @@ async def test_create_agent_returns_201_and_persists_agent_roles_and_token(
 
     payload = {
         "agent_label": "backend-agent",
-        "tool_family": "backend",
         "target_role_ids": [backend_role.id, frontend_role.id],
     }
 
@@ -26,7 +25,6 @@ async def test_create_agent_returns_201_and_persists_agent_roles_and_token(
     body = response.json()
     assert body["agent_id"] is not None
     assert body["agent_label"] == "backend-agent"
-    assert body["tool_family"] == "backend"
     assert body["target_role_ids"] == [backend_role.id, frontend_role.id]
     assert body["api_token"]
 
@@ -34,7 +32,6 @@ async def test_create_agent_returns_201_and_persists_agent_roles_and_token(
 
     agent = (await db_session.execute(select(AgentIdentity).where(AgentIdentity.id == agent_id).options())).scalar_one()
     assert agent.agent_label == "backend-agent"
-    assert agent.tool_family == "backend"
 
     assignments = (
         (
@@ -56,26 +53,10 @@ async def test_create_agent_returns_201_and_persists_agent_roles_and_token(
     assert token.is_active is True
 
 
-async def test_create_agent_returns_201_with_none_tool_family(
-    client: AsyncClient,
-    db_session: AsyncSession,
-) -> None:
-    role = await TargetRoleFactory.create(db_session, role_key="backend", role_label="Backend")
-
-    payload = {"agent_label": "agent-1", "target_role_ids": [role.id]}
-
-    response = await client.post("/api/v1/ui/agents", json=payload)
-
-    assert response.status_code == 201
-    body = response.json()
-    assert body["tool_family"] is None
-    assert body["target_role_ids"] == [role.id]
-
-
 async def test_create_agent_returns_422_when_target_role_ids_empty(
     client: AsyncClient,
 ) -> None:
-    payload = {"agent_label": "agent-1", "tool_family": "backend", "target_role_ids": []}
+    payload = {"agent_label": "agent-1", "target_role_ids": []}
 
     response = await client.post("/api/v1/ui/agents", json=payload)
 
@@ -90,7 +71,7 @@ async def test_create_agent_returns_422_when_role_ids_do_not_exist(
 ) -> None:
     await TargetRoleFactory.create(db_session, role_key="backend", role_label="Backend")
 
-    payload = {"agent_label": "agent-1", "tool_family": "backend", "target_role_ids": [1, 999_999]}
+    payload = {"agent_label": "agent-1", "target_role_ids": [1, 999_999]}
 
     response = await client.post("/api/v1/ui/agents", json=payload)
 
@@ -140,7 +121,6 @@ async def test_create_agent_returns_422_when_target_role_is_soft_deleted(
 
     payload = {
         "agent_label": "agent-soft-deleted-role",
-        "tool_family": "backend",
         "target_role_ids": [soft_deleted_role.id],
     }
 

@@ -194,6 +194,58 @@
         }
       }
     },
+    "/api/v1/ui/agents/{agent_id}": {
+      "patch": {
+        "tags": [
+          "ui"
+        ],
+        "summary": "Update Agent",
+        "operationId": "update_agent_api_v1_ui_agents__agent_id__patch",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Agent Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAgentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateAgentResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ui/agents/roles": {
       "get": {
         "tags": [
@@ -244,6 +296,91 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ui/agents/roles/{role_id}": {
+      "patch": {
+        "tags": [
+          "ui"
+        ],
+        "summary": "Update Role",
+        "operationId": "update_role_api_v1_ui_agents_roles__role_id__patch",
+        "parameters": [
+          {
+            "name": "role_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Role Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRoleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/forkflux_api__agents__ui_schemas__ListRolesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ui"
+        ],
+        "summary": "Delete Role",
+        "operationId": "delete_role_api_v1_ui_agents_roles__role_id__delete",
+        "parameters": [
+          {
+            "name": "role_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Role Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -1075,18 +1212,6 @@
             "minLength": 1,
             "title": "Agent Label"
           },
-          "tool_family": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 255
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tool Family"
-          },
           "target_role_ids": {
             "items": {
               "type": "integer"
@@ -1113,17 +1238,6 @@
             "type": "string",
             "title": "Agent Label"
           },
-          "tool_family": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tool Family"
-          },
           "target_role_ids": {
             "items": {
               "type": "integer"
@@ -1140,7 +1254,6 @@
         "required": [
           "agent_id",
           "agent_label",
-          "tool_family",
           "target_role_ids",
           "api_token"
         ],
@@ -1211,24 +1324,12 @@
           "agent_label": {
             "type": "string",
             "title": "Agent Label"
-          },
-          "tool_family": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tool Family"
           }
         },
         "type": "object",
         "required": [
           "id",
-          "agent_label",
-          "tool_family"
+          "agent_label"
         ],
         "title": "GetMeResponse"
       },
@@ -2561,17 +2662,6 @@
             "type": "string",
             "title": "Agent Label"
           },
-          "tool_family": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tool Family"
-          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -2590,7 +2680,6 @@
         "required": [
           "id",
           "agent_label",
-          "tool_family",
           "created_at"
         ],
         "title": "ListAgentsResponse"
@@ -2692,6 +2781,84 @@
           "unblock_reason"
         ],
         "title": "UnblockJobResponse"
+      },
+      "UpdateAgentRequest": {
+        "properties": {
+          "agent_label": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Agent Label"
+          },
+          "target_role_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Role Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent_label"
+        ],
+        "title": "UpdateAgentRequest"
+      },
+      "UpdateAgentResponse": {
+        "properties": {
+          "agent_id": {
+            "type": "integer",
+            "title": "Agent Id"
+          },
+          "agent_label": {
+            "type": "string",
+            "title": "Agent Label"
+          },
+          "target_role_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Target Role Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent_id",
+          "agent_label",
+          "target_role_ids"
+        ],
+        "title": "UpdateAgentResponse"
+      },
+      "UpdateRoleRequest": {
+        "properties": {
+          "role_key": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Role Key"
+          },
+          "role_label": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Role Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role_key",
+          "role_label"
+        ],
+        "title": "UpdateRoleRequest"
       },
       "ValidationError": {
         "properties": {

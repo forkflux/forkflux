@@ -13,4 +13,3 @@ class GetMeResponse(BaseModel):
 
     id: int
     agent_label: str
-    tool_family: str | None

@@ -87,14 +87,12 @@ vi.mock('../../mocks/agents.json', () => ({
     {
       id: 1,
       agent_label: 'frontend-bot',
-      tool_family: 'playwright',
       created_at: '2026-07-16T10:00:00Z',
       roles: [{ role_key: 'frontend', role_label: 'Frontend Engineer' }],
     },
     {
       id: 2,
       agent_label: 'fullstack-agent',
-      tool_family: null,
       created_at: '2026-07-18T09:15:00Z',
       roles: [
         { role_key: 'frontend', role_label: 'Frontend Engineer' },
@@ -489,7 +487,6 @@ describe('mockDataSource', () => {
       expect(agents).toHaveLength(2)
       expect(agents[0]!.id).toBe(1)
       expect(agents[0]!.agent_label).toBe('frontend-bot')
-      expect(agents[0]!.tool_family).toBe('playwright')
       expect(agents[0]!.roles).toEqual([
         { role_key: 'frontend', role_label: 'Frontend Engineer' },
       ])
@@ -516,17 +513,16 @@ describe('mockDataSource', () => {
     })
 
     it('creates an agent and returns a response with an api_token', async () => {
-      const result = await mockDataSource.createAgent('new-bot', 'codex', [1])
+      const result = await mockDataSource.createAgent('new-bot', [1])
 
       expect(result.agent_label).toBe('new-bot')
-      expect(result.tool_family).toBe('codex')
       expect(result.target_role_ids).toEqual([1])
       expect(result.api_token).toMatch(/^ff_mock_/)
       expect(result.agent_id).toBeGreaterThan(0)
     })
 
     it('trims whitespace from agent_label', async () => {
-      const result = await mockDataSource.createAgent('  new-bot  ', null, [1])
+      const result = await mockDataSource.createAgent('  new-bot  ', [1])
 
       expect(result.agent_label).toBe('new-bot')
     })
@@ -535,13 +531,12 @@ describe('mockDataSource', () => {
       const before = await mockDataSource.fetchAgents()
       expect(before).toHaveLength(2)
 
-      await mockDataSource.createAgent('new-bot', 'playwright', [1])
+      await mockDataSource.createAgent('new-bot', [1])
 
       const after = await mockDataSource.fetchAgents()
       expect(after).toHaveLength(3)
       const created = after.find((a) => a.agent_label === 'new-bot')
       expect(created).toBeDefined()
-      expect(created!.tool_family).toBe('playwright')
       expect(created!.roles).toEqual([
         { role_key: 'frontend', role_label: 'Frontend Engineer' },
       ])
@@ -549,7 +544,7 @@ describe('mockDataSource', () => {
 
     it('throws when a target role ID does not exist', async () => {
       await expect(
-        mockDataSource.createAgent('new-bot', null, [999]),
+        mockDataSource.createAgent('new-bot', [999]),
       ).rejects.toThrow('One or more selected roles no longer exist.')
     })
 
@@ -557,7 +552,7 @@ describe('mockDataSource', () => {
       // Create a second role first so we can select both.
       await mockDataSource.createRole('backend', 'Backend Engineer')
 
-      const result = await mockDataSource.createAgent('multi-bot', null, [1])
+      const result = await mockDataSource.createAgent('multi-bot', [1])
 
       // The created agent should have the frontend role resolved.
       expect(result.target_role_ids).toEqual([1])
@@ -571,20 +566,181 @@ describe('mockDataSource', () => {
 
     it('throws when agent_label exceeds 255 characters', async () => {
       await expect(
-        mockDataSource.createAgent('a'.repeat(256), null, [1]),
+        mockDataSource.createAgent('a'.repeat(256), [1]),
       ).rejects.toThrow('Agent label must be at most 255 characters.')
-    })
-
-    it('throws when tool_family exceeds 255 characters', async () => {
-      await expect(
-        mockDataSource.createAgent('new-bot', 'a'.repeat(256), [1]),
-      ).rejects.toThrow('Tool family must be at most 255 characters.')
     })
 
     it('throws when target_role_ids is empty', async () => {
       await expect(
-        mockDataSource.createAgent('new-bot', null, []),
+        mockDataSource.createAgent('new-bot', []),
       ).rejects.toThrow('At least one target role is required.')
+    })
+  })
+
+  // -----------------------------------------------------------------------
+  // updateAgent
+  // -----------------------------------------------------------------------
+
+  describe('updateAgent', () => {
+    beforeEach(() => {
+      __resetMockState()
+    })
+
+    it('updates a static agent and returns the new label and role ids', async () => {
+      const result = await mockDataSource.updateAgent(1, 'renamed-bot', [1])
+
+      expect(result.agent_id).toBe(1)
+      expect(result.agent_label).toBe('renamed-bot')
+      expect(result.target_role_ids).toEqual([1])
+    })
+
+    it('trims whitespace from agent_label', async () => {
+      const result = await mockDataSource.updateAgent(1, '  renamed-bot  ', [1])
+
+      expect(result.agent_label).toBe('renamed-bot')
+    })
+
+    it('makes the updated agent appear in fetchAgents with the new values', async () => {
+      await mockDataSource.updateAgent(1, 'renamed-bot', [1])
+
+      const agents = await mockDataSource.fetchAgents()
+      const updated = agents.find((a) => a.id === 1)
+      expect(updated).toBeDefined()
+      expect(updated!.agent_label).toBe('renamed-bot')
+      expect(updated!.roles).toEqual([
+        { role_key: 'frontend', role_label: 'Frontend Engineer' },
+      ])
+    })
+
+    it('does not duplicate the agent in fetchAgents after update', async () => {
+      const before = await mockDataSource.fetchAgents()
+      expect(before).toHaveLength(2)
+
+      await mockDataSource.updateAgent(1, 'renamed-bot', [1])
+
+      const after = await mockDataSource.fetchAgents()
+      expect(after).toHaveLength(2)
+      expect(after.filter((a) => a.id === 1)).toHaveLength(1)
+    })
+
+    it('throws when the agent does not exist', async () => {
+      await expect(
+        mockDataSource.updateAgent(999, 'renamed-bot', [1]),
+      ).rejects.toThrow('This agent no longer exists. Please refresh and try again.')
+    })
+
+    it('throws when a target role ID does not exist', async () => {
+      await expect(
+        mockDataSource.updateAgent(1, 'renamed-bot', [999]),
+      ).rejects.toThrow('One or more selected roles no longer exist.')
+    })
+
+    it('throws when agent_label exceeds 255 characters', async () => {
+      await expect(
+        mockDataSource.updateAgent(1, 'a'.repeat(256), [1]),
+      ).rejects.toThrow('Agent label must be at most 255 characters.')
+    })
+
+    it('throws when target_role_ids is empty', async () => {
+      await expect(
+        mockDataSource.updateAgent(1, 'renamed-bot', []),
+      ).rejects.toThrow('At least one target role is required.')
+    })
+  })
+
+  // -----------------------------------------------------------------------
+  // deleteAgent
+  // -----------------------------------------------------------------------
+
+  describe('deleteAgent', () => {
+    beforeEach(() => {
+      __resetMockState()
+    })
+
+    afterEach(() => {
+      __resetMockState()
+    })
+
+    it('removes the agent from fetchAgents after deletion', async () => {
+      const before = await mockDataSource.fetchAgents()
+      expect(before).toHaveLength(2)
+
+      await mockDataSource.deleteAgent(1)
+
+      const after = await mockDataSource.fetchAgents()
+      expect(after).toHaveLength(1)
+      expect(after.find((a) => a.id === 1)).toBeUndefined()
+    })
+
+    it('resolves void on successful deletion', async () => {
+      const result = await mockDataSource.deleteAgent(1)
+      expect(result).toBeUndefined()
+    })
+
+    it('throws a not-found error for a non-existent agent ID', async () => {
+      await expect(
+        mockDataSource.deleteAgent(999),
+      ).rejects.toThrow('This agent no longer exists. Please refresh and try again.')
+    })
+
+    it('throws a not-found error for an already-deleted agent', async () => {
+      await mockDataSource.deleteAgent(1)
+
+      await expect(
+        mockDataSource.deleteAgent(1),
+      ).rejects.toThrow('This agent no longer exists. Please refresh and try again.')
+    })
+
+    it('deletes a created agent from the overlay', async () => {
+      const created = await mockDataSource.createAgent('qa-bot', [1])
+      const before = await mockDataSource.fetchAgents()
+      expect(before).toHaveLength(3)
+
+      await mockDataSource.deleteAgent(created.agent_id)
+
+      const after = await mockDataSource.fetchAgents()
+      expect(after).toHaveLength(2)
+      expect(after.find((a) => a.id === created.agent_id)).toBeUndefined()
+    })
+  })
+
+  // -----------------------------------------------------------------------
+  // removeAgentToken
+  // -----------------------------------------------------------------------
+
+  describe('removeAgentToken', () => {
+    beforeEach(() => {
+      __resetMockState()
+    })
+
+    afterEach(() => {
+      __resetMockState()
+    })
+
+    it('resolves void on successful revocation', async () => {
+      const result = await mockDataSource.removeAgentToken(1)
+      expect(result).toBeUndefined()
+    })
+
+    it('throws a not-found error for a non-existent agent ID', async () => {
+      await expect(
+        mockDataSource.removeAgentToken(999),
+      ).rejects.toThrow('This agent no longer exists. Please refresh and try again.')
+    })
+
+    it('throws a not-found error for an already-deleted agent', async () => {
+      await mockDataSource.deleteAgent(1)
+
+      await expect(
+        mockDataSource.removeAgentToken(1),
+      ).rejects.toThrow('This agent no longer exists. Please refresh and try again.')
+    })
+
+    it('revokes a created agent from the overlay', async () => {
+      const created = await mockDataSource.createAgent('qa-bot', [1])
+
+      const result = await mockDataSource.removeAgentToken(created.agent_id)
+      expect(result).toBeUndefined()
     })
   })
 })

@@ -24,6 +24,7 @@ import type {
   Agent,
   AgentRoleSummary,
   CreateAgentResponse,
+  CreateAgentTokenResponse,
   Job,
   JobDetail,
   JobListMeta,
@@ -32,6 +33,7 @@ import type {
   Role,
   StatusCount,
   UnblockJobResponse,
+  UpdateAgentResponse,
 } from '../types/job.ts';
 import type { JobDataSource } from './types.ts';
 
@@ -88,6 +90,15 @@ const deletedRoleIds = new Set<number>();
 const agentOverlay = new Map<number, Agent>();
 
 /**
+ * In-memory set of soft-deleted agent IDs.
+ *
+ * When an agent is deleted via `deleteAgent`, its ID is added here so that
+ * subsequent `fetchAgents` calls filter it out — mirroring how the real API
+ * soft-deletes rows and excludes them from list responses.
+ */
+const deletedAgentIds = new Set<number>();
+
+/**
  * In-memory onboarding flag.
  *
  * Defaults to `false` so the onboarding flow triggers on first visit in dev
@@ -130,6 +141,7 @@ export function __resetMockState(): void {
   roleOverlay.clear();
   deletedRoleIds.clear();
   agentOverlay.clear();
+  deletedAgentIds.clear();
 }
 
 /**
@@ -290,13 +302,28 @@ export const mockDataSource: JobDataSource = {
   },
 
   /**
-   * Return all agents from the mock agents JSON. Mirrors the
-   * `GET /api/v1/ui/agents` endpoint contract — returns an `Agent[]`
-   * with `id`, `agent_label`, `tool_family`, `created_at`, and `roles`.
+   * Return all agents from the mock agents JSON, merged with any agents
+   * created or updated via `createAgent`/`updateAgent` in the current
+   * session. Mirrors the `GET /api/v1/ui/agents` endpoint contract —
+   * returns an `Agent[]` with `id`, `agent_label`, `created_at`, and
+   * `roles`.
+   *
+   * `updateAgent` writes overlay entries for static-JSON agents (so the
+   * updated label/roles stick). A naive concatenate would return the agent
+   * twice: once from the static data and once from the overlay. This helper
+   * lets the overlay entry **shadow** the static one by `id` instead —
+   * matching how the real API returns a single row per agent.
    */
   fetchAgents(): Promise<Agent[]> {
-    const created = Array.from(agentOverlay.values());
-    return Promise.resolve([...ALL_AGENTS, ...created]);
+    const overlay = Array.from(agentOverlay.values());
+    const overlayIds = new Set(overlay.map((a) => a.id));
+    const staticNotOverridden = ALL_AGENTS.filter(
+      (a) => !overlayIds.has(a.id) && !deletedAgentIds.has(a.id),
+    );
+    const overlayNotDeleted = overlay.filter(
+      (a) => !deletedAgentIds.has(a.id),
+    );
+    return Promise.resolve([...staticNotOverridden, ...overlayNotDeleted]);
   },
 
   /**
@@ -452,7 +479,6 @@ export const mockDataSource: JobDataSource = {
    *
    * Validation mirrors the API data source and the backend Pydantic schema:
    * - `agent_label` must be non-blank and at most 255 characters.
-   * - `tool_family` (when provided) must be at most 255 characters.
    * - `target_role_ids` must contain at least one ID.
    * - Each role ID must exist in the static JSON or the in-memory overlay.
    *
@@ -461,7 +487,6 @@ export const mockDataSource: JobDataSource = {
    */
   async createAgent(
     agentLabel: string,
-    toolFamily: string | null,
     targetRoleIds: number[],
   ): Promise<CreateAgentResponse> {
     // Simulate a small delay for realism.
@@ -474,11 +499,6 @@ export const mockDataSource: JobDataSource = {
     if (label.length > MOCK_FIELD_MAX_LENGTH) {
       throw new Error(
         `Agent label must be at most ${MOCK_FIELD_MAX_LENGTH} characters.`,
-      );
-    }
-    if (toolFamily !== null && toolFamily.length > MOCK_FIELD_MAX_LENGTH) {
-      throw new Error(
-        `Tool family must be at most ${MOCK_FIELD_MAX_LENGTH} characters.`,
       );
     }
     if (targetRoleIds.length === 0) {
@@ -505,7 +525,6 @@ export const mockDataSource: JobDataSource = {
     const agent: Agent = {
       id,
       agent_label: label,
-      tool_family: toolFamily,
       created_at: new Date().toISOString(),
       roles,
     };
@@ -518,8 +537,183 @@ export const mockDataSource: JobDataSource = {
     return {
       agent_id: id,
       agent_label: label,
-      tool_family: toolFamily,
       target_role_ids: targetRoleIds,
+      api_token: token,
+    };
+  },
+
+  /**
+   * Update an existing agent (mock). Mirrors the API data source contract:
+   * returns an `UpdateAgentResponse` with the new `agent_label` and
+   * `target_role_ids`.
+   *
+   * Validation mirrors the API data source and the backend Pydantic schema:
+   * - `agent_label` must be non-blank and at most 255 characters.
+   * - `target_role_ids` must contain at least one ID.
+   * - Each role ID must exist in the static JSON or the in-memory overlay.
+   *
+   * Persists the update to the in-memory overlay so subsequent
+   * `fetchAgents` calls return the updated agent — mirroring the real API.
+   * When the agent is a static-JSON agent, the overlay entry shadows it by
+   * `id` in `fetchAgents`.
+   */
+  async updateAgent(
+    agentId: number,
+    agentLabel: string,
+    targetRoleIds: number[],
+  ): Promise<UpdateAgentResponse> {
+    // Simulate a small delay for realism.
+    await new Promise((r) => setTimeout(r, 100));
+
+    const label = agentLabel.trim();
+
+    // Client-side validation mirroring the backend's 255-char limit and
+    // the API data source — keeps mock and API behavior aligned.
+    if (label.length > MOCK_FIELD_MAX_LENGTH) {
+      throw new Error(
+        `Agent label must be at most ${MOCK_FIELD_MAX_LENGTH} characters.`,
+      );
+    }
+    if (targetRoleIds.length === 0) {
+      throw new Error('At least one target role is required.');
+    }
+
+    // Find the agent in the overlay or the static JSON.
+    const overlayAgents = Array.from(agentOverlay.values());
+    const existing =
+      overlayAgents.find((a) => a.id === agentId) ??
+      ALL_AGENTS.find((a) => a.id === agentId);
+    if (!existing) {
+      throw new Error(
+        'This agent no longer exists. Please refresh and try again.',
+      );
+    }
+
+    // Resolve role IDs to role summaries, validating that each ID exists.
+    const allRoles = [...ALL_ROLES, ...Array.from(roleOverlay.values())];
+    const roles: AgentRoleSummary[] = [];
+    for (const roleId of targetRoleIds) {
+      const role = allRoles.find((r) => r.id === roleId);
+      if (!role) {
+        throw new Error(
+          'One or more selected roles no longer exist. Please refresh and try again.',
+        );
+      }
+      roles.push({
+        role_key: role.role_key,
+        role_label: role.role_label,
+      });
+    }
+
+    const updated: Agent = {
+      ...existing,
+      agent_label: label,
+      roles,
+    };
+    agentOverlay.set(agentId, updated);
+
+    return {
+      agent_id: agentId,
+      agent_label: label,
+      target_role_ids: targetRoleIds,
+    };
+  },
+
+  /**
+   * Delete an existing agent (mock). Mirrors the API data source contract:
+   * performs a soft-delete by adding the agent ID to the in-memory
+   * `deletedAgentIds` set so that subsequent `fetchAgents` calls exclude it
+   * — mirroring the real API's soft-delete behavior.
+   *
+   * Throws a typed error when the agent ID does not exist or was already
+   * deleted, matching the API source and the backend's 422
+   * `agent_identity.not_found` response.
+   */
+  async deleteAgent(agentId: number): Promise<void> {
+    // Simulate a small delay for realism.
+    await new Promise((r) => setTimeout(r, 100));
+
+    // Check if already deleted — a second delete should fail.
+    if (deletedAgentIds.has(agentId)) {
+      throw new Error(
+        'This agent no longer exists. Please refresh and try again.',
+      );
+    }
+
+    // Find the agent by ID in overlay or static JSON.
+    const overlayAgents = Array.from(agentOverlay.values());
+    const existing =
+      overlayAgents.find((a) => a.id === agentId) ??
+      ALL_AGENTS.find((a) => a.id === agentId);
+    if (!existing) {
+      throw new Error(
+        'This agent no longer exists. Please refresh and try again.',
+      );
+    }
+
+    deletedAgentIds.add(agentId);
+  },
+
+  /**
+   * Revoke all active API tokens for an existing agent (mock). Mirrors the
+   * API data source contract: resolves to `void` on success.
+   *
+   * Throws a typed error when the agent ID does not exist or was already
+   * deleted, matching the API source and the backend's 422
+   * `agent_identity.not_found` response.
+   */
+  async removeAgentToken(agentId: number): Promise<void> {
+    // Simulate a small delay for realism.
+    await new Promise((r) => setTimeout(r, 100));
+
+    // Check if already deleted — a revoke on a deleted agent should fail.
+    if (deletedAgentIds.has(agentId)) {
+      throw new Error(
+        'This agent no longer exists. Please refresh and try again.',
+      );
+    }
+
+    // Find the agent by ID in overlay or static JSON.
+    const overlayAgents = Array.from(agentOverlay.values());
+    const existing =
+      overlayAgents.find((a) => a.id === agentId) ??
+      ALL_AGENTS.find((a) => a.id === agentId);
+    if (!existing) {
+      throw new Error(
+        'This agent no longer exists. Please refresh and try again.',
+      );
+    }
+  },
+
+  /**
+   * Create a new API token for an existing agent (mock). Mirrors the API
+   * data source contract: returns a `CreateAgentTokenResponse` with a fake
+   * one-time `api_token`.
+   *
+   * Throws a typed error when the agent ID does not exist or was already
+   * deleted, matching the API source and the backend's 422
+   * `agent_identity.not_found` response.
+   */
+  async createAgentToken(agentId: number): Promise<CreateAgentTokenResponse> {
+    // Simulate a small delay for realism.
+    await new Promise((r) => setTimeout(r, 100));
+
+    // Find the agent in the overlay or the static JSON.
+    const overlayAgents = Array.from(agentOverlay.values());
+    const existing =
+      overlayAgents.find((a) => a.id === agentId) ??
+      ALL_AGENTS.find((a) => a.id === agentId);
+    if (!existing || deletedAgentIds.has(agentId)) {
+      throw new Error(
+        'This agent no longer exists. Please refresh and try again.',
+      );
+    }
+
+    // Generate a fake one-time token.
+    const token = `ff_mock_${Math.random().toString(36).slice(2, 18)}`;
+
+    return {
+      agent_id: agentId,
       api_token: token,
     };
   },

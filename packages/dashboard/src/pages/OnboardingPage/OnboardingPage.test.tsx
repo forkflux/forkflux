@@ -42,7 +42,6 @@ const MOCK_AGENTS = [
   createMockAgent({
     id: 1,
     agent_label: 'frontend-bot',
-    tool_family: 'playwright',
     roles: [{ role_key: 'frontend', role_label: 'Frontend Engineer' }],
   }),
 ]
@@ -288,7 +287,7 @@ describe('OnboardingPage', () => {
       fireEvent.click(screen.getByText('Create Agent'))
 
       await waitFor(() => {
-        expect(createAgentMock).toHaveBeenCalledWith('my-bot', null, [1])
+        expect(createAgentMock).toHaveBeenCalledWith('my-bot', [1])
       })
       // The mock returns the default agent_label 'frontend-bot'
       await waitFor(() => {

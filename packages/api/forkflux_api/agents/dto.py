@@ -17,7 +17,6 @@ class TargetRoleUpdate:
 @dataclass(slots=True)
 class AgentIdentityCreate:
     agent_label: str
-    tool_family: str | None
 
 
 @dataclass(slots=True)
@@ -41,7 +40,6 @@ class RoleSummary:
 class AgentIdentityWithRoles:
     id: int
     agent_label: str
-    tool_family: str | None
     created_at: datetime
     roles: list[RoleSummary]
 
@@ -49,7 +47,6 @@ class AgentIdentityWithRoles:
 @dataclass(slots=True)
 class AgentRegistration:
     agent_label: str
-    tool_family: str | None
     target_role_ids: list[int]
 
 
@@ -57,6 +54,18 @@ class AgentRegistration:
 class AgentRegistrationResult:
     agent_id: int
     agent_label: str
-    tool_family: str | None
     target_role_ids: list[int]
     api_token: str
+
+
+@dataclass(slots=True)
+class AgentUpdate:
+    agent_label: str
+    target_role_ids: list[int] | None = None
+
+
+@dataclass(slots=True)
+class AgentUpdateResult:
+    agent_id: int
+    agent_label: str
+    target_role_ids: list[int]

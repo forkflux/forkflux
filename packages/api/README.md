@@ -35,8 +35,6 @@ forkflux init                 # apply database migrations
 forkflux serve                # run the API on 0.0.0.0:8000
 forkflux stats                # show recent queue and handoff metrics
 forkflux quickstart           # create example roles and agents
-forkflux agent list           # list registered agents and roles
-forkflux job list             # inspect jobs from the CLI
 ```
 
 `forkflux quickstart` is the automated local demo command. It creates example roles and agents, installs workflow helpers, and registers MCP servers with two detected supported assistant CLIs. Use the main repository documentation for the complete quickstart and manual setup paths.

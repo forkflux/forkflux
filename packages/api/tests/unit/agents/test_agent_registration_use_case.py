@@ -43,7 +43,7 @@ def _build_use_case() -> tuple[AgentRegistrationUseCase, dict[str, Mock]]:
 
 async def test_register_agent_orchestrates_all_services_and_returns_result() -> None:
     use_case, mocks = _build_use_case()
-    dto = AgentRegistration(agent_label="agent-1", tool_family="backend", target_role_ids=[1, 2])
+    dto = AgentRegistration(agent_label="agent-1", target_role_ids=[1, 2])
 
     role_one = Mock(id=1)
     role_two = Mock(id=2)
@@ -55,9 +55,7 @@ async def test_register_agent_orchestrates_all_services_and_returns_result() -> 
     result = await use_case.register_agent(dto)
 
     mocks["target_role_service"].get_roles_by_ids.assert_awaited_once_with([1, 2])
-    mocks["agent_identity_service"].create_agent.assert_awaited_once_with(
-        AgentIdentityCreate(agent_label="agent-1", tool_family="backend")
-    )
+    mocks["agent_identity_service"].create_agent.assert_awaited_once_with(AgentIdentityCreate(agent_label="agent-1"))
     assert mocks["agent_identity_role_service"].assign_role.await_count == 2
     mocks["agent_identity_role_service"].assign_role.assert_any_await(
         AgentIdentityRoleAssign(agent_identity_id=42, target_role_id=1)
@@ -70,28 +68,13 @@ async def test_register_agent_orchestrates_all_services_and_returns_result() -> 
     assert isinstance(result, AgentRegistrationResult)
     assert result.agent_id == 42
     assert result.agent_label == "agent-1"
-    assert result.tool_family == "backend"
     assert result.target_role_ids == [1, 2]
     assert result.api_token == "raw-token"
 
 
-async def test_register_agent_supports_none_tool_family() -> None:
-    use_case, mocks = _build_use_case()
-    dto = AgentRegistration(agent_label="agent-1", tool_family=None, target_role_ids=[1])
-
-    mocks["target_role_service"].get_roles_by_ids.return_value = [Mock(id=1)]
-    mocks["agent_identity_service"].create_agent.return_value = Mock(id=7)
-    mocks["agent_api_token_service"].create_token.return_value = "raw-token"
-
-    result = await use_case.register_agent(dto)
-
-    assert result.tool_family is None
-    assert result.agent_id == 7
-
-
 async def test_register_agent_raises_not_found_when_role_ids_do_not_exist() -> None:
     use_case, mocks = _build_use_case()
-    dto = AgentRegistration(agent_label="agent-1", tool_family="backend", target_role_ids=[1, 999])
+    dto = AgentRegistration(agent_label="agent-1", target_role_ids=[1, 999])
 
     mocks["target_role_service"].get_roles_by_ids.return_value = [Mock(id=1)]
 
@@ -106,7 +89,7 @@ async def test_register_agent_raises_not_found_when_role_ids_do_not_exist() -> N
 
 async def test_register_agent_propagates_identity_conflict_error() -> None:
     use_case, mocks = _build_use_case()
-    dto = AgentRegistration(agent_label="agent-dup", tool_family=None, target_role_ids=[1])
+    dto = AgentRegistration(agent_label="agent-dup", target_role_ids=[1])
 
     mocks["target_role_service"].get_roles_by_ids.return_value = [Mock(id=1)]
     mocks["agent_identity_service"].create_agent.side_effect = AgentIdentityConflictError
@@ -120,7 +103,7 @@ async def test_register_agent_propagates_identity_conflict_error() -> None:
 
 async def test_register_agent_propagates_role_assignment_conflict_error() -> None:
     use_case, mocks = _build_use_case()
-    dto = AgentRegistration(agent_label="agent-1", tool_family="backend", target_role_ids=[1])
+    dto = AgentRegistration(agent_label="agent-1", target_role_ids=[1])
 
     mocks["target_role_service"].get_roles_by_ids.return_value = [Mock(id=1)]
     mocks["agent_identity_service"].create_agent.return_value = Mock(id=10)
@@ -134,7 +117,7 @@ async def test_register_agent_propagates_role_assignment_conflict_error() -> Non
 
 async def test_register_agent_deduplicates_target_role_ids_preserving_order() -> None:
     use_case, mocks = _build_use_case()
-    dto = AgentRegistration(agent_label="agent-1", tool_family="backend", target_role_ids=[1, 2, 1])
+    dto = AgentRegistration(agent_label="agent-1", target_role_ids=[1, 2, 1])
 
     role_one = Mock(id=1)
     role_two = Mock(id=2)

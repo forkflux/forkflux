@@ -16,7 +16,6 @@ async def test_get_me_returns_200_and_current_agent_with_valid_bearer_token(
     identity = await AgentIdentityFactory.create(
         db_session,
         agent_label="agent-get-me",
-        tool_family="internal",
     )
     await AgentApiTokenFactory.create(
         db_session,
@@ -34,7 +33,6 @@ async def test_get_me_returns_200_and_current_agent_with_valid_bearer_token(
     assert response.json() == {
         "id": identity.id,
         "agent_label": identity.agent_label,
-        "tool_family": identity.tool_family,
     }
 
 

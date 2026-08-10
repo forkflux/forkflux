@@ -15,16 +15,30 @@ class UpdateRoleRequest(BaseModel):
 
 class CreateAgentRequest(BaseModel):
     agent_label: str = Field(min_length=1, max_length=255)
-    tool_family: str | None = Field(default=None, max_length=255)
     target_role_ids: list[int] = Field(min_length=1)
+
+
+class UpdateAgentRequest(BaseModel):
+    agent_label: str = Field(min_length=1, max_length=255)
+    target_role_ids: list[int] | None = Field(default=None, min_length=1)
 
 
 class CreateAgentResponse(BaseModel):
     agent_id: int
     agent_label: str
-    tool_family: str | None
     target_role_ids: list[int]
     api_token: str
+
+
+class CreateAgentTokenResponse(BaseModel):
+    agent_id: int
+    api_token: str
+
+
+class UpdateAgentResponse(BaseModel):
+    agent_id: int
+    agent_label: str
+    target_role_ids: list[int]
 
 
 class ListRolesResponse(BaseModel):
@@ -48,6 +62,5 @@ class ListAgentsResponse(BaseModel):
 
     id: int
     agent_label: str
-    tool_family: str | None
     created_at: datetime
     roles: list[AgentRoleSummary] = []

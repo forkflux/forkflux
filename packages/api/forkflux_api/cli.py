@@ -16,9 +16,11 @@ from alembic.config import Config
 from rich.console import Console
 from rich.table import Table
 
-from forkflux_api.agents.models import AgentIdentity
+from forkflux_api.agents.models import AgentIdentity, TargetRole
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from forkflux_api.agents.dto import AgentApiTokenCreate, AgentIdentityCreate, AgentIdentityRoleAssign, TargetRoleCreate
 from forkflux_api.agents.exceptions import (
@@ -26,9 +28,7 @@ from forkflux_api.agents.exceptions import (
     AgentIdentityConflictError,
     AgentIdentityNotFoundError,
     AgentIdentityRoleConflictError,
-    AgentIdentityRoleNotFoundError,
     TargetRoleConflictError,
-    TargetRoleNotFoundError,
 )
 from forkflux_api.agents.repositories import (
     AgentApiTokenRepository,
@@ -44,10 +44,8 @@ from forkflux_api.agents.services import (
 )
 from forkflux_api.constants import CLIScopeEnum
 from forkflux_api.database import session_manager
-from forkflux_api.jobs.constants import JobListOrderEnum, JobStatusEnum
-from forkflux_api.jobs.dto import HandoffJobFilterParams
-from forkflux_api.jobs.exceptions import HandoffJobConflictError, HandoffJobHasChildrenError, HandoffJobNotFoundError
-from forkflux_api.jobs.helpers import handoff_job_to_response_model
+from forkflux_api.jobs.constants import JobStatusEnum
+from forkflux_api.jobs.exceptions import HandoffJobConflictError, HandoffJobNotFoundError
 from forkflux_api.jobs.repositories import (
     HandoffJobRepository,
     JobArtifactRepository,
@@ -68,6 +66,16 @@ job_app = typer.Typer(help="Jobs management")
 app.add_typer(agents_role_app, name="agents-role")
 app.add_typer(agent_app, name="agent")
 app.add_typer(job_app, name="job")
+
+_FIXTURE_ROLES: list[tuple[str, str]] = [
+    ("developer", "Developer"),
+    ("qa", "QA"),
+]
+
+_FIXTURE_AGENTS: list[tuple[str, str]] = [
+    ("agent-1", "developer"),
+    ("agent-2", "qa"),
+]
 
 
 def _format_minutes(value: float | None) -> str:
@@ -105,45 +113,116 @@ def _configure_cli_logging() -> None:
     _CLI_LOGGING_CONFIGURED = True
 
 
+async def _add_agent(
+    agent_label: str,
+    trace_id: str,
+    *,
+    session: AsyncSession | None = None,
+) -> tuple[AgentIdentity, str] | None:
+    async def _create(s: AsyncSession) -> tuple[AgentIdentity, str] | None:
+        try:
+            agent_repo = AgentIdentityRepository(session=s, trace_id=trace_id)
+            agent_dto = AgentIdentityCreate(agent_label=agent_label)
+            new_agent = await AgentIdentityService(
+                agent_identity_repo=agent_repo,
+                trace_id=trace_id,
+            ).create_agent(dto=agent_dto)
+            console.print(f"Agent {new_agent.agent_label} created successfully")
+        except AgentIdentityConflictError:
+            console.print("Can't create a new agent", style="bold red")
+            return None
+
+        try:
+            token_repo = AgentApiTokenRepository(session=s, trace_id=trace_id)
+            token_dto = AgentApiTokenCreate(agent_id=new_agent.id)
+            new_token = await AgentApiTokenService(agent_api_token_repo=token_repo, trace_id=trace_id).create_token(
+                dto=token_dto
+            )
+            console.print(f"API key {new_token} for agent {new_agent.agent_label} created successfully")
+        except AgentApiTokenConflictError:
+            console.print("Can't create a new API key", style="bold red")
+            return None
+
+        return new_agent, new_token
+
+    if session is not None:
+        return await _create(session)
+    async with session_manager() as s:
+        return await _create(s)
+
+
+async def _create_fixture_role(
+    session: AsyncSession,
+    trace_id: str,
+    role_key: str,
+    role_label: str,
+) -> TargetRole:
+    repo = TargetRoleRepository(session=session, trace_id=trace_id)
+    dto = TargetRoleCreate(role_key=role_key, role_label=role_label)
+    try:
+        return await TargetRoleService(target_role_repo=repo, trace_id=trace_id).create_role(dto=dto)
+    except TargetRoleConflictError:
+        console.print(f"Role with key '{role_key}' already exists", style="bold red")
+        raise typer.Exit(code=1)
+
+
+async def _assign_fixture_role(
+    service: AgentIdentityRoleService,
+    agent_id: int,
+    role_id: int,
+    role_key: str,
+) -> None:
+    try:
+        await service.assign_role(AgentIdentityRoleAssign(agent_identity_id=agent_id, target_role_id=role_id))
+        console.print(f"Role {role_key} assigned to agent {agent_id}")
+    except AgentIdentityRoleConflictError:
+        console.print(f"Role {role_key} is already assigned to agent {agent_id}", style="bold red")
+        raise typer.Exit(code=1)
+
+
 async def _apply_fixtures() -> tuple[str, str]:
     _configure_cli_logging()
     trace_id = str(uuid4())
 
-    console.print("Lets add 2 roles - Developer and QA")
     async with session_manager() as session:
-        try:
-            repo = TargetRoleRepository(session=session, trace_id=trace_id)
-            dto = TargetRoleCreate(role_key="developer", role_label="Developer")
-            developer_role = await TargetRoleService(target_role_repo=repo, trace_id=trace_id).create_role(dto=dto)
-        except TargetRoleConflictError:
-            console.print("Role with key 'developer' already exists", style="bold red")
-            raise typer.Exit(code=1)
+        console.print(f"Adding {len(_FIXTURE_ROLES)} roles")
+        roles: dict[str, TargetRole] = {}
+        for role_key, role_label in _FIXTURE_ROLES:
+            roles[role_key] = await _create_fixture_role(
+                session=session,
+                trace_id=trace_id,
+                role_key=role_key,
+                role_label=role_label,
+            )
 
-        try:
-            repo = TargetRoleRepository(session=session, trace_id=trace_id)
-            dto = TargetRoleCreate(role_key="qa", role_label="QA")
-            qa_role = await TargetRoleService(target_role_repo=repo, trace_id=trace_id).create_role(dto=dto)
-        except TargetRoleConflictError:
-            console.print("Role with key 'qa' already exists", style="bold red")
-            raise typer.Exit(code=1)
+        console.print(f"Adding {len(_FIXTURE_AGENTS)} agents")
+        tokens: list[str] = []
+        agent_ids: dict[str, int] = {}
+        for agent_label, role_key in _FIXTURE_AGENTS:
+            result = await _add_agent(agent_label=agent_label, trace_id=trace_id, session=session)
+            if result is None:
+                console.print(f"Failed to create API key for {agent_label} ({role_key})", style="bold red")
+                raise typer.Exit(code=1)
+            agent, token = result
+            agent_ids[agent_label] = agent.id
+            tokens.append(token)
 
-    console.print("Lets add 2 agents - agent-1 and agent-2")
-    developer_result = await add_agent.__wrapped__(agent_label="agent-1")
-    if developer_result is None:
-        console.print("Failed to create API key for agent-1 (developer)", style="bold red")
-        raise typer.Exit(code=1)
-    developer_agent, developer_token = developer_result
+        console.print("Assigning roles to agents")
+        agent_role_repo = AgentIdentityRoleRepository(session=session, trace_id=trace_id)
+        service = AgentIdentityRoleService(
+            agent_identity_role_repo=agent_role_repo,
+            trace_id=trace_id,
+        )
+        for agent_label, role_key in _FIXTURE_AGENTS:
+            role = roles[role_key]
+            await _assign_fixture_role(
+                service=service,
+                agent_id=agent_ids[agent_label],
+                role_id=role.id,
+                role_key=role_key,
+            )
 
-    qa_result = await add_agent.__wrapped__(agent_label="agent-2")
-    if qa_result is None:
-        console.print("Failed to create API key for agent-2 (qa)", style="bold red")
-        raise typer.Exit(code=1)
-    qa_agent, qa_token = qa_result
-
-    await assign_agent_role.__wrapped__(agent_id=developer_agent.id, role_key=developer_role.role_key)
-    await assign_agent_role.__wrapped__(agent_id=qa_agent.id, role_key=qa_role.role_key)
-
-    return developer_token, qa_token
+    return tokens[0], tokens[1]
 
 
 def _check_cli_version(command_name: str) -> bool:
@@ -382,267 +461,6 @@ def quickstart(
     console.print("Everything for handoff is ready.")
     console.print("Only one step left! Run the server with:")
     console.print("uvx --from forkflux-api forkflux serve", style="bold green")
-
-
-@agent_app.command("list", deprecated=True)
-@lambda f: wraps(f)(lambda *a, **kw: asyncio.run(f(*a, **kw)))
-async def list_agents() -> None:
-    _configure_cli_logging()
-    trace_id = str(uuid4())
-
-    async with session_manager() as session:
-        agent_repo = AgentIdentityRepository(session=session, trace_id=trace_id)
-        agent_service = AgentIdentityService(
-            agent_identity_repo=agent_repo,
-            trace_id=trace_id,
-        )
-        agents = await agent_service.get_all_agents()
-        role_repo = TargetRoleRepository(session=session, trace_id=trace_id)
-        roles = await TargetRoleService(target_role_repo=role_repo, trace_id=trace_id).get_all_roles()
-        agent_role_repo = AgentIdentityRoleRepository(session=session, trace_id=trace_id)
-        agent_role_service = AgentIdentityRoleService(
-            agent_identity_role_repo=agent_role_repo,
-            trace_id=trace_id,
-        )
-
-        roles_mapping = {role.id: role.role_key for role in roles}
-
-        table = Table("ID", "Label", "Role keys")
-        for agent in agents:
-            role_ids = await agent_role_service.list_role_ids(agent_identity_id=agent.id)
-            role_keys = [roles_mapping[role_id] for role_id in role_ids if role_id in roles_mapping]
-            table.add_row(str(agent.id), agent.agent_label, ", ".join(role_keys) if role_keys else "-")
-        console.print(table)
-
-
-@agent_app.command("add", deprecated=True)
-@lambda f: wraps(f)(lambda *a, **kw: asyncio.run(f(*a, **kw)))
-async def add_agent(agent_label: str, tool_family: str | None = None) -> tuple[AgentIdentity, str] | None:
-    """
-    Adds a new agent with the specified label and tool family (optional).
-    """
-    _configure_cli_logging()
-    trace_id = str(uuid4())
-
-    async with session_manager() as session:
-        try:
-            agent_repo = AgentIdentityRepository(session=session, trace_id=trace_id)
-            agent_dto = AgentIdentityCreate(agent_label=agent_label, tool_family=tool_family)
-            new_agent = await AgentIdentityService(
-                agent_identity_repo=agent_repo,
-                trace_id=trace_id,
-            ).create_agent(dto=agent_dto)
-            console.print(f"Agent {new_agent.agent_label} created successfully")
-        except AgentIdentityConflictError:
-            console.print("Can't create a new agent", style="bold red")
-            return None
-
-        try:
-            token_repo = AgentApiTokenRepository(session=session, trace_id=trace_id)
-            token_dto = AgentApiTokenCreate(agent_id=new_agent.id)
-            new_token = await AgentApiTokenService(agent_api_token_repo=token_repo, trace_id=trace_id).create_token(
-                dto=token_dto
-            )
-            console.print(f"API key {new_token} for agent {new_agent.agent_label} created successfully")
-        except AgentApiTokenConflictError:
-            console.print("Can't create a new API key", style="bold red")
-            return None
-
-    return new_agent, new_token
-
-
-@agent_app.command("assign-role", deprecated=True)
-@lambda f: wraps(f)(lambda *a, **kw: asyncio.run(f(*a, **kw)))
-async def assign_agent_role(agent_id: int, role_key: str) -> None:
-    """
-    Assigns a role to an agent.
-    """
-    _configure_cli_logging()
-    trace_id = str(uuid4())
-
-    async with session_manager() as session:
-        try:
-            role_repo = TargetRoleRepository(session=session, trace_id=trace_id)
-            role = await TargetRoleService(target_role_repo=role_repo, trace_id=trace_id).get_by_role_key(role_key)
-        except TargetRoleNotFoundError:
-            console.print(f"Role with key {role_key} not found", style="bold red")
-            return
-
-        agent_role_repo = AgentIdentityRoleRepository(session=session, trace_id=trace_id)
-        service = AgentIdentityRoleService(
-            agent_identity_role_repo=agent_role_repo,
-            trace_id=trace_id,
-        )
-
-        try:
-            await service.assign_role(AgentIdentityRoleAssign(agent_identity_id=agent_id, target_role_id=role.id))
-            console.print(f"Role {role_key} assigned to agent {agent_id}")
-        except AgentIdentityRoleConflictError:
-            console.print(f"Role {role_key} is already assigned to agent {agent_id}", style="bold red")
-
-
-@agent_app.command("unassign-role", deprecated=True)
-@lambda f: wraps(f)(lambda *a, **kw: asyncio.run(f(*a, **kw)))
-async def unassign_agent_role(agent_id: int, role_key: str) -> None:
-    """
-    Unassigns a role from an agent.
-    """
-    _configure_cli_logging()
-    trace_id = str(uuid4())
-
-    async with session_manager() as session:
-        try:
-            role_repo = TargetRoleRepository(session=session, trace_id=trace_id)
-            role = await TargetRoleService(target_role_repo=role_repo, trace_id=trace_id).get_by_role_key(role_key)
-        except TargetRoleNotFoundError:
-            console.print(f"Role with key {role_key} not found", style="bold red")
-            return
-
-        agent_role_repo = AgentIdentityRoleRepository(session=session, trace_id=trace_id)
-        service = AgentIdentityRoleService(
-            agent_identity_role_repo=agent_role_repo,
-            trace_id=trace_id,
-        )
-
-        try:
-            await service.unassign_role(agent_identity_id=agent_id, target_role_id=role.id)
-            console.print(f"Role {role_key} unassigned from agent {agent_id}")
-        except AgentIdentityRoleNotFoundError:
-            console.print(f"Role {role_key} is not assigned to agent {agent_id}", style="bold red")
-
-
-@agent_app.command("revoke-token", deprecated=True)
-@lambda f: wraps(f)(lambda *a, **kw: asyncio.run(f(*a, **kw)))
-async def agent_revoke_token(agent_id: int) -> None:
-    """
-    Revokes the token associated with a specified agent.
-    """
-    _configure_cli_logging()
-    trace_id = str(uuid4())
-
-    async with session_manager() as session:
-        token_repo = AgentApiTokenRepository(session=session, trace_id=trace_id)
-        await AgentApiTokenService(agent_api_token_repo=token_repo, trace_id=trace_id).revoke_token(agent_id=agent_id)
-        console.print(f"API key for agent {agent_id} revoked successfully")
-
-
-@job_app.command("list", deprecated=True)
-@lambda f: wraps(f)(lambda *a, **kw: asyncio.run(f(*a, **kw)))
-async def list_jobs(limit: int = 50, status: JobStatusEnum | None = None, target_role_key: str | None = None) -> None:
-    _configure_cli_logging()
-    trace_id = str(uuid4())
-
-    async with session_manager() as session:
-        target_role_ids: list[int] = []
-        if target_role_key is not None and target_role_key.strip() != "":
-            try:
-                role_repo = TargetRoleRepository(session=session, trace_id=trace_id)
-                role = await TargetRoleService(target_role_repo=role_repo, trace_id=trace_id).get_by_role_key(
-                    target_role_key
-                )
-                target_role_ids = [role.id]
-            except TargetRoleNotFoundError:
-                console.print(f"Role with key {target_role_key} not found", style="bold red")
-                return
-
-        handoff_job_repo = HandoffJobRepository(session=session, trace_id=trace_id)
-        job_artifact_repo = JobArtifactRepository(session=session, trace_id=trace_id)
-        job_event_repo = JobEventRepository(session=session, trace_id=trace_id)
-        job_dependency_repo = JobDependencyRepository(session=session, trace_id=trace_id)
-        jobs = await HandoffJobService(
-            handoff_job_repo=handoff_job_repo,
-            job_artifact_repo=job_artifact_repo,
-            job_event_repo=job_event_repo,
-            job_dependency_repo=job_dependency_repo,
-            trace_id=trace_id,
-        ).list_jobs(
-            HandoffJobFilterParams(
-                limit=limit,
-                statuses=[status] if status is not None else [],
-                target_role_ids=target_role_ids,
-                order=[JobListOrderEnum.CREATED_AT_ASC],
-            )
-        )
-
-    table = Table("ID", "Summary", "Status", "Priority", "Source", "Assignee", "Target role", "Created at")
-    for job in jobs:
-        table.add_row(
-            str(job.job_details.id),
-            job.job_details.summary,
-            job.job_details.status.value,
-            str(job.job_details.priority),
-            job.source_agent_label,
-            job.assignee_agent_label or "-",
-            job.target_role_key,
-            job.job_details.created_at.isoformat(),
-        )
-    console.print(table)
-
-
-@job_app.command("details", deprecated=True)
-@lambda f: wraps(f)(lambda *a, **kw: asyncio.run(f(*a, **kw)))
-async def job_details(job_id: int) -> None:
-    _configure_cli_logging()
-    trace_id = str(uuid4())
-
-    async with session_manager() as session:
-        handoff_job_repo = HandoffJobRepository(session=session, trace_id=trace_id)
-        job_artifact_repo = JobArtifactRepository(session=session, trace_id=trace_id)
-        job_event_repo = JobEventRepository(session=session, trace_id=trace_id)
-        job_dependency_repo = JobDependencyRepository(session=session, trace_id=trace_id)
-
-        try:
-            job = await HandoffJobService(
-                handoff_job_repo=handoff_job_repo,
-                job_artifact_repo=job_artifact_repo,
-                job_event_repo=job_event_repo,
-                job_dependency_repo=job_dependency_repo,
-                trace_id=trace_id,
-            ).get_job_with_artifacts(job_id=job_id)
-        except HandoffJobNotFoundError:
-            console.print(f"Job with id {job_id} not found", style="bold red")
-            return
-
-    response_model = handoff_job_to_response_model(entity=job)
-    console.print_json(response_model.model_dump_json(indent=2))
-
-
-@job_app.command("delete", deprecated=True)
-@lambda f: wraps(f)(lambda *a, **kw: asyncio.run(f(*a, **kw)))
-async def delete_job(job_id: int) -> None:
-    _configure_cli_logging()
-    trace_id = str(uuid4())
-
-    delete = typer.confirm(f"Are you sure you want to delete job '{job_id}'?")
-    if not delete:
-        console.print("Aborting...", style="bold red")
-        raise typer.Abort()
-
-    async with session_manager() as session:
-        handoff_job_repo = HandoffJobRepository(session=session, trace_id=trace_id)
-        job_artifact_repo = JobArtifactRepository(session=session, trace_id=trace_id)
-        job_event_repo = JobEventRepository(session=session, trace_id=trace_id)
-        job_dependency_repo = JobDependencyRepository(session=session, trace_id=trace_id)
-
-        try:
-            await HandoffJobService(
-                handoff_job_repo=handoff_job_repo,
-                job_artifact_repo=job_artifact_repo,
-                job_event_repo=job_event_repo,
-                job_dependency_repo=job_dependency_repo,
-                trace_id=trace_id,
-            ).delete_job(job_id=job_id)
-        except HandoffJobNotFoundError:
-            console.print(f"Job with id {job_id} not found", style="bold red")
-            return
-        except HandoffJobHasChildrenError:
-            console.print(f"Job with id {job_id} has child jobs and cannot be deleted", style="bold red")
-            return
-        except HandoffJobConflictError:
-            console.print(f"Cannot delete job {job_id}", style="bold red")
-            return
-
-    console.print(f"Job {job_id} deleted successfully")
 
 
 @job_app.command("change-status", deprecated=True)
