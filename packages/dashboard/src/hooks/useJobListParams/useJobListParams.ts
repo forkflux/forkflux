@@ -42,10 +42,12 @@ const SORT_DIRS: readonly SortDirection[] = ['asc', 'desc'];
 
 const JOB_STATUSES: readonly (JobStatus | 'all')[] = [
   'all',
+  'pending',
   'published',
   'in_progress',
-  'completed',
   'blocked',
+  'unblocked',
+  'completed',
   'failed',
   'cancelled',
 ];
