@@ -62,6 +62,20 @@ describe('useJobListParams', () => {
       })
     })
 
+    it('parses pending status from URL', () => {
+      const { result } = renderHook(() => useJobListParams(), {
+        wrapper: createWrapper('/jobs?status=pending'),
+      })
+      expect(result.current.query.status).toBe('pending')
+    })
+
+    it('parses unblocked status from URL', () => {
+      const { result } = renderHook(() => useJobListParams(), {
+        wrapper: createWrapper('/jobs?status=unblocked'),
+      })
+      expect(result.current.query.status).toBe('unblocked')
+    })
+
     it('falls back to default for invalid status', () => {
       const { result } = renderHook(() => useJobListParams(), {
         wrapper: createWrapper('/jobs?status=invalid_status'),
@@ -119,6 +133,32 @@ describe('useJobListParams', () => {
       // The URL should now contain status=blocked and offset should be gone
       expect(paramsResult.current).toContain('status=blocked')
       expect(paramsResult.current).not.toContain('offset=')
+    })
+
+    it('writes pending status to URL and round-trips through parse', () => {
+      const { result } = renderHook(() => useJobListParams(), {
+        wrapper: createWrapper('/jobs'),
+      })
+
+      act(() => result.current.setStatus('pending'))
+
+      const { result: paramsResult } = renderHook(() => useSearchParamsValue(), {
+        wrapper: createWrapper('/jobs?status=pending'),
+      })
+      expect(paramsResult.current).toContain('status=pending')
+    })
+
+    it('writes unblocked status to URL and round-trips through parse', () => {
+      const { result } = renderHook(() => useJobListParams(), {
+        wrapper: createWrapper('/jobs'),
+      })
+
+      act(() => result.current.setStatus('unblocked'))
+
+      const { result: paramsResult } = renderHook(() => useSearchParamsValue(), {
+        wrapper: createWrapper('/jobs?status=unblocked'),
+      })
+      expect(paramsResult.current).toContain('status=unblocked')
     })
 
     it('removes status param when set to "all"', () => {
