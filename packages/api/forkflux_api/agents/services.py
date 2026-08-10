@@ -10,6 +10,8 @@ from forkflux_api.agents.dto import (
     AgentIdentityWithRoles,
     AgentRegistration,
     AgentRegistrationResult,
+    AgentUpdate,
+    AgentUpdateResult,
     RoleSummary,
     TargetRoleCreate,
     TargetRoleUpdate,
@@ -152,7 +154,6 @@ class AgentIdentityService:
             AgentIdentityWithRoles(
                 id=agent.id,
                 agent_label=agent.agent_label,
-                tool_family=agent.tool_family,
                 created_at=agent.created_at,
                 roles=[
                     RoleSummary(
@@ -185,6 +186,24 @@ class AgentIdentityService:
 
         log.info("operation_completed", agent_identity_id=agent.id)
         return agent
+
+    async def update_label(self, agent_identity_id: int, agent_label: str) -> AgentIdentity:
+        log = self._logger.bind(method="update_label", agent_identity_id=agent_identity_id, agent_label=agent_label)
+        log.info("operation_started")
+
+        agent = await self._agent_identity_repo.update_label(agent_identity_id, agent_label)
+
+        log.info("operation_completed", agent_identity_id=agent.id)
+        return agent
+
+    async def delete(self, agent_identity_id: int) -> None:
+        log = self._logger.bind(method="delete", agent_identity_id=agent_identity_id)
+        log.info("operation_started")
+
+        await self._agent_identity_repo.delete(agent_identity_id)
+
+        log.info("operation_completed", agent_identity_id=agent_identity_id)
+        return None
 
 
 class AgentIdentityRoleService:
@@ -258,9 +277,7 @@ class AgentRegistrationUseCase:
             log.info("target_roles_not_found", requested=len(target_role_ids), found=len(roles))
             raise TargetRoleNotFoundError
 
-        agent = await self._agent_identity_service.create_agent(
-            AgentIdentityCreate(agent_label=dto.agent_label, tool_family=dto.tool_family)
-        )
+        agent = await self._agent_identity_service.create_agent(AgentIdentityCreate(agent_label=dto.agent_label))
 
         for target_role_id in target_role_ids:
             await self._agent_identity_role_service.assign_role(
@@ -273,7 +290,89 @@ class AgentRegistrationUseCase:
         return AgentRegistrationResult(
             agent_id=agent.id,
             agent_label=dto.agent_label,
-            tool_family=dto.tool_family,
             target_role_ids=target_role_ids,
             api_token=api_token,
         )
+
+
+class AgentUpdateUseCase:
+    def __init__(
+        self,
+        target_role_service: TargetRoleService,
+        agent_identity_service: AgentIdentityService,
+        agent_identity_role_service: AgentIdentityRoleService,
+        trace_id: str,
+    ) -> None:
+        self._logger = structlog.get_logger().bind(cls=self.__class__.__name__, trace_id=trace_id)
+        self._target_role_service = target_role_service
+        self._agent_identity_service = agent_identity_service
+        self._agent_identity_role_service = agent_identity_role_service
+
+    async def update_agent(self, agent_id: int, dto: AgentUpdate) -> AgentUpdateResult:
+        log = self._logger.bind(
+            method="update_agent", agent_id=agent_id, agent_label=dto.agent_label, target_role_ids=dto.target_role_ids
+        )
+        log.info("operation_started")
+
+        await self._agent_identity_service.get_by_id(agent_id)
+
+        log.info("updating_label")
+        await self._agent_identity_service.update_label(agent_id, dto.agent_label)
+
+        if dto.target_role_ids is not None:
+            target_role_ids = list(dict.fromkeys(dto.target_role_ids))
+
+            roles = await self._target_role_service.get_roles_by_ids(target_role_ids)
+            if len(roles) != len(target_role_ids):
+                log.info("target_roles_not_found", requested=len(target_role_ids), found=len(roles))
+                raise TargetRoleNotFoundError
+
+            current_ids = await self._agent_identity_role_service.list_role_ids(agent_id)
+            desired_set = set(target_role_ids)
+            current_set = set(current_ids)
+
+            for role_id in desired_set - current_set:
+                await self._agent_identity_role_service.assign_role(
+                    AgentIdentityRoleAssign(agent_identity_id=agent_id, target_role_id=role_id)
+                )
+            for role_id in current_set - desired_set:
+                await self._agent_identity_role_service.unassign_role(agent_id, role_id)
+
+            result_role_ids = target_role_ids
+        else:
+            log.info("skipping_role_sync")
+            result_role_ids = await self._agent_identity_role_service.list_role_ids(agent_id)
+
+        log.info("operation_completed", agent_identity_id=agent_id)
+        return AgentUpdateResult(
+            agent_id=agent_id,
+            agent_label=dto.agent_label,
+            target_role_ids=result_role_ids,
+        )
+
+
+class AgentDeleteUseCase:
+    def __init__(
+        self,
+        agent_identity_service: AgentIdentityService,
+        agent_api_token_service: AgentApiTokenService,
+        trace_id: str,
+    ) -> None:
+        self._logger = structlog.get_logger().bind(cls=self.__class__.__name__, trace_id=trace_id)
+        self._agent_identity_service = agent_identity_service
+        self._agent_api_token_service = agent_api_token_service
+
+    async def delete_agent(self, agent_id: int) -> None:
+        log = self._logger.bind(method="delete_agent", agent_id=agent_id)
+        log.info("operation_started")
+
+        await self._agent_identity_service.get_by_id(agent_id)
+
+        log.info("revoking_tokens")
+        await self._agent_api_token_service.revoke_token(agent_id)
+
+        log.info("deleting_agent")
+        await self._agent_identity_service.delete(agent_id)
+
+        log.info("operation_completed", agent_identity_id=agent_id)
+        return None

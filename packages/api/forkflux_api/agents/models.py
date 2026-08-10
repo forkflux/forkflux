@@ -23,12 +23,7 @@ class TargetRole(Base):
     id: Mapped[int] = mapped_column(PK_TYPE, primary_key=True, autoincrement=True)
     role_key: Mapped[str] = mapped_column(Text, nullable=False)
     role_label: Mapped[str] = mapped_column(Text, nullable=False)
-    is_deleted: Mapped[bool] = mapped_column(
-        Boolean,
-        nullable=False,
-        default=False,
-        server_default=text("false"),
-    )
+    is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
 
 
@@ -37,7 +32,7 @@ class AgentIdentity(Base):
 
     id: Mapped[int] = mapped_column(PK_TYPE, primary_key=True, autoincrement=True)
     agent_label: Mapped[str] = mapped_column(Text, nullable=False)
-    tool_family: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
 
     role_assignments: Mapped[list["AgentIdentityRole"]] = relationship(

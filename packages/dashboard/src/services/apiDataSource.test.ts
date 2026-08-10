@@ -796,6 +796,208 @@ describe('deleteRole', () => {
 })
 
 // -------------------------------------------------------------------------
+// deleteAgent
+// -------------------------------------------------------------------------
+
+describe('deleteAgent', () => {
+  beforeEach(() => {
+    fetchMock.mockReset()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('sends DELETE to the correct endpoint and resolves void on 204', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 204,
+      statusText: 'No Content',
+    } as Response)
+
+    await apiDataSource.deleteAgent(10)
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe(`${API_BASE}/ui/agents/10`)
+    expect(options.method).toBe('DELETE')
+  })
+
+  it('throws a not-found error on 422 with agent_identity.not_found code', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 422,
+      statusText: 'Unprocessable Entity',
+      json: () => Promise.resolve({
+        detail: [
+          {
+            loc: ['path', 'agent_id'],
+            msg: 'Agent identity not found.',
+            type: 'agent_identity.not_found',
+            input: 999,
+            ctx: {},
+          },
+        ],
+      }),
+    } as Response)
+
+    await expect(
+      apiDataSource.deleteAgent(999),
+    ).rejects.toThrow('This agent no longer exists. Please refresh and try again.')
+  })
+
+  it('throws the backend message on non-not-found 422', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 422,
+      statusText: 'Unprocessable Entity',
+      json: () => Promise.resolve({
+        detail: [
+          {
+            loc: ['path', 'agent_id'],
+            msg: 'Some validation error',
+            type: 'some_error',
+            input: 1,
+            ctx: {},
+          },
+        ],
+      }),
+    } as Response)
+
+    await expect(
+      apiDataSource.deleteAgent(1),
+    ).rejects.toThrow('Some validation error')
+  })
+
+  it('throws a fallback message on 422 with unparseable body', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 422,
+      statusText: 'Unprocessable Entity',
+      json: () => Promise.reject(new Error('not JSON')),
+    } as Response)
+
+    await expect(
+      apiDataSource.deleteAgent(1),
+    ).rejects.toThrow('Invalid input. Please check your values.')
+  })
+
+  it('throws a generic error on other non-ok status', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 500,
+      statusText: 'Internal Server Error',
+      json: () => Promise.resolve({}),
+    } as Response)
+
+    await expect(
+      apiDataSource.deleteAgent(1),
+    ).rejects.toThrow('Request failed: 500 Internal Server Error')
+  })
+})
+
+// -------------------------------------------------------------------------
+// removeAgentToken
+// -------------------------------------------------------------------------
+
+describe('removeAgentToken', () => {
+  beforeEach(() => {
+    fetchMock.mockReset()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('sends DELETE to the correct endpoint and resolves void on 204', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 204,
+      statusText: 'No Content',
+    } as Response)
+
+    await apiDataSource.removeAgentToken(10)
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe(`${API_BASE}/ui/agents/10/tokens`)
+    expect(options.method).toBe('DELETE')
+  })
+
+  it('throws a not-found error on 422 with agent_identity.not_found code', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 422,
+      statusText: 'Unprocessable Entity',
+      json: () => Promise.resolve({
+        detail: [
+          {
+            loc: ['path', 'agent_id'],
+            msg: 'Agent identity not found.',
+            type: 'agent_identity.not_found',
+            input: 999,
+            ctx: {},
+          },
+        ],
+      }),
+    } as Response)
+
+    await expect(
+      apiDataSource.removeAgentToken(999),
+    ).rejects.toThrow('This agent no longer exists. Please refresh and try again.')
+  })
+
+  it('throws the backend message on non-not-found 422', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 422,
+      statusText: 'Unprocessable Entity',
+      json: () => Promise.resolve({
+        detail: [
+          {
+            loc: ['path', 'agent_id'],
+            msg: 'Some validation error',
+            type: 'some_error',
+            input: 1,
+            ctx: {},
+          },
+        ],
+      }),
+    } as Response)
+
+    await expect(
+      apiDataSource.removeAgentToken(1),
+    ).rejects.toThrow('Some validation error')
+  })
+
+  it('throws a fallback message on 422 with unparseable body', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 422,
+      statusText: 'Unprocessable Entity',
+      json: () => Promise.reject(new Error('not JSON')),
+    } as Response)
+
+    await expect(
+      apiDataSource.removeAgentToken(1),
+    ).rejects.toThrow('Invalid input. Please check your values.')
+  })
+
+  it('throws a generic error on other non-ok status', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 500,
+      statusText: 'Internal Server Error',
+      json: () => Promise.resolve({}),
+    } as Response)
+
+    await expect(
+      apiDataSource.removeAgentToken(1),
+    ).rejects.toThrow('Request failed: 500 Internal Server Error')
+  })
+})
+
+// -------------------------------------------------------------------------
 // fetchAgents
 // -------------------------------------------------------------------------
 
@@ -813,7 +1015,6 @@ describe('fetchAgents', () => {
       {
         id: 1,
         agent_label: 'frontend-bot',
-        tool_family: 'playwright',
         created_at: '2026-07-16T10:00:00Z',
         roles: [{ role_key: 'frontend', role_label: 'Frontend Engineer' }],
       },
@@ -866,7 +1067,6 @@ describe('createAgent', () => {
     const mockResponse = {
       agent_id: 10,
       agent_label: 'my-bot',
-      tool_family: 'playwright',
       target_role_ids: [1, 2],
       api_token: 'ff_secret_token',
     }
@@ -877,7 +1077,7 @@ describe('createAgent', () => {
       json: () => Promise.resolve(mockResponse),
     } as Response)
 
-    const result = await apiDataSource.createAgent('my-bot', 'playwright', [1, 2])
+    const result = await apiDataSource.createAgent('my-bot', [1, 2])
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit]
@@ -886,32 +1086,10 @@ describe('createAgent', () => {
     expect(options.headers).toEqual({ 'Content-Type': 'application/json' })
     expect(JSON.parse(options.body as string)).toEqual({
       agent_label: 'my-bot',
-      tool_family: 'playwright',
       target_role_ids: [1, 2],
     })
     expect(result).toEqual(mockResponse)
     expect(result.api_token).toBe('ff_secret_token')
-  })
-
-  it('sends null tool_family when not provided', async () => {
-    const mockResponse = {
-      agent_id: 11,
-      agent_label: 'my-bot',
-      tool_family: null,
-      target_role_ids: [1],
-      api_token: 'ff_token',
-    }
-    fetchMock.mockResolvedValue({
-      ok: true,
-      status: 201,
-      statusText: 'Created',
-      json: () => Promise.resolve(mockResponse),
-    } as Response)
-
-    await apiDataSource.createAgent('my-bot', null, [1])
-
-    const [, options] = fetchMock.mock.calls[0] as [string, RequestInit]
-    expect(JSON.parse(options.body as string).tool_family).toBeNull()
   })
 
   it('throws a role-not-found error on 422 with target_role.not_found code', async () => {
@@ -933,7 +1111,7 @@ describe('createAgent', () => {
     } as Response)
 
     await expect(
-      apiDataSource.createAgent('my-bot', null, [999]),
+      apiDataSource.createAgent('my-bot', [999]),
     ).rejects.toThrow('One or more selected roles no longer exist.')
   })
 
@@ -956,7 +1134,7 @@ describe('createAgent', () => {
     } as Response)
 
     await expect(
-      apiDataSource.createAgent('my-bot', null, [1]),
+      apiDataSource.createAgent('my-bot', [1]),
     ).rejects.toThrow('List should have at least 1 item')
   })
 
@@ -969,7 +1147,7 @@ describe('createAgent', () => {
     } as Response)
 
     await expect(
-      apiDataSource.createAgent('my-bot', null, [1]),
+      apiDataSource.createAgent('my-bot', [1]),
     ).rejects.toThrow('Invalid input. Please check your values.')
   })
 
@@ -982,21 +1160,157 @@ describe('createAgent', () => {
     } as Response)
 
     await expect(
-      apiDataSource.createAgent('my-bot', null, [1]),
+      apiDataSource.createAgent('my-bot', [1]),
     ).rejects.toThrow('Request failed: 500 Internal Server Error')
   })
 
   it('validates agent_label length client-side', async () => {
     await expect(
-      apiDataSource.createAgent('a'.repeat(256), null, [1]),
+      apiDataSource.createAgent('a'.repeat(256), [1]),
     ).rejects.toThrow('Agent label must be at most 255 characters.')
     expect(fetchMock).not.toHaveBeenCalled()
   })
+})
 
-  it('validates tool_family length client-side', async () => {
+// -------------------------------------------------------------------------
+// updateAgent
+// -------------------------------------------------------------------------
+
+describe('updateAgent', () => {
+  beforeEach(() => {
+    fetchMock.mockReset()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('sends PATCH to the correct endpoint with the right payload', async () => {
+    const mockResponse = {
+      agent_id: 10,
+      agent_label: 'renamed-bot',
+      target_role_ids: [2, 3],
+    }
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      json: () => Promise.resolve(mockResponse),
+    } as Response)
+
+    const result = await apiDataSource.updateAgent(10, 'renamed-bot', [2, 3])
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe(`${API_BASE}/ui/agents/10`)
+    expect(options.method).toBe('PATCH')
+    expect(options.headers).toEqual({ 'Content-Type': 'application/json' })
+    expect(JSON.parse(options.body as string)).toEqual({
+      agent_label: 'renamed-bot',
+      target_role_ids: [2, 3],
+    })
+    expect(result).toEqual(mockResponse)
+  })
+
+  it('throws an agent-not-found error on 422 with agent_identity.not_found code', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 422,
+      statusText: 'Unprocessable Entity',
+      json: () => Promise.resolve({
+        detail: [
+          {
+            loc: ['path', 'agent_id'],
+            msg: 'Agent identity not found.',
+            type: 'agent_identity.not_found',
+            input: 999,
+            ctx: {},
+          },
+        ],
+      }),
+    } as Response)
+
     await expect(
-      apiDataSource.createAgent('my-bot', 'a'.repeat(256), [1]),
-    ).rejects.toThrow('Tool family must be at most 255 characters.')
+      apiDataSource.updateAgent(999, 'renamed-bot', [1]),
+    ).rejects.toThrow('This agent no longer exists. Please refresh and try again.')
+  })
+
+  it('throws a role-not-found error on 422 with target_role.not_found code', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 422,
+      statusText: 'Unprocessable Entity',
+      json: () => Promise.resolve({
+        detail: [
+          {
+            loc: ['body', 'target_role_ids'],
+            msg: 'Target role not found.',
+            type: 'target_role.not_found',
+            input: [999],
+            ctx: {},
+          },
+        ],
+      }),
+    } as Response)
+
+    await expect(
+      apiDataSource.updateAgent(1, 'renamed-bot', [999]),
+    ).rejects.toThrow('One or more selected roles no longer exist.')
+  })
+
+  it('throws the backend message on non-role-not-found 422 (validation error)', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 422,
+      statusText: 'Unprocessable Entity',
+      json: () => Promise.resolve({
+        detail: [
+          {
+            loc: ['body', 'agent_label'],
+            msg: 'String should have at most 255 characters',
+            type: 'string_too_long',
+            input: 'x'.repeat(256),
+            ctx: {},
+          },
+        ],
+      }),
+    } as Response)
+
+    await expect(
+      apiDataSource.updateAgent(1, 'renamed-bot', [1]),
+    ).rejects.toThrow('String should have at most 255 characters')
+  })
+
+  it('throws a fallback message on 422 with unparseable body', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 422,
+      statusText: 'Unprocessable Entity',
+      json: () => Promise.reject(new Error('not JSON')),
+    } as Response)
+
+    await expect(
+      apiDataSource.updateAgent(1, 'renamed-bot', [1]),
+    ).rejects.toThrow('Invalid input. Please check your values.')
+  })
+
+  it('throws on non-ok non-422 response', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 500,
+      statusText: 'Internal Server Error',
+      json: () => Promise.resolve({}),
+    } as Response)
+
+    await expect(
+      apiDataSource.updateAgent(1, 'renamed-bot', [1]),
+    ).rejects.toThrow('Request failed: 500 Internal Server Error')
+  })
+
+  it('validates agent_label length client-side', async () => {
+    await expect(
+      apiDataSource.updateAgent(1, 'a'.repeat(256), [1]),
+    ).rejects.toThrow('Agent label must be at most 255 characters.')
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })

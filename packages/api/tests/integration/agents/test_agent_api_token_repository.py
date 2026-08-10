@@ -65,6 +65,27 @@ async def test_agent_api_token_repository_get_raises_not_found_for_missing_or_in
         await repository.get(token_hash="inactive-token-hash-2")
 
 
+async def test_agent_api_token_repository_get_raises_not_found_for_deleted_agent(
+    db_session: AsyncSession,
+) -> None:
+    deleted_identity = await AgentIdentityFactory.create(
+        db_session,
+        agent_label="agent-token-deleted",
+        is_deleted=True,
+    )
+    await AgentApiTokenFactory.create(
+        db_session,
+        token_hash="active-token-deleted-agent",
+        agent_id=deleted_identity.id,
+        is_active=True,
+    )
+
+    repository = AgentApiTokenRepository(session=db_session, trace_id="trace-123")
+
+    with pytest.raises(AgentApiTokenNotFoundError):
+        await repository.get(token_hash="active-token-deleted-agent")
+
+
 async def test_agent_api_token_repository_create_persists_and_returns_token(db_session: AsyncSession) -> None:
     identity = await AgentIdentityFactory.create(
         db_session,

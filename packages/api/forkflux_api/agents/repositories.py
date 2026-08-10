@@ -27,6 +27,7 @@ from forkflux_api.agents.exceptions import (
 from forkflux_api.agents.models import AgentApiToken, AgentIdentity, AgentIdentityRole, TargetRole
 
 _ACTIVE_FILTER = TargetRole.is_deleted.is_(False)
+_AGENT_ACTIVE_FILTER = AgentIdentity.is_deleted.is_(False)
 
 
 class TargetRoleRepository:
@@ -70,6 +71,7 @@ class TargetRoleRepository:
             role_key=dto.role_key,
             role_label=dto.role_label,
             created_at=datetime.now(timezone.utc),
+            is_deleted=False,
         )
 
         self._session.add(target_role)
@@ -125,9 +127,12 @@ class AgentApiTokenRepository:
 
     async def get(self, token_hash: str) -> AgentApiToken:
         result = await self._session.execute(
-            select(AgentApiToken).where(
+            select(AgentApiToken)
+            .join(AgentIdentity, AgentIdentity.id == AgentApiToken.agent_id)
+            .where(
                 AgentApiToken.token_hash == token_hash,
                 AgentApiToken.is_active.is_(True),
+                _AGENT_ACTIVE_FILTER,
             )
         )
         token = result.scalar_one_or_none()
@@ -177,7 +182,7 @@ class AgentIdentityRepository:
         self._logger = structlog.get_logger().bind(cls=self.__class__.__name__, trace_id=trace_id)
 
     async def list(self) -> list[AgentIdentity]:
-        result = await self._session.execute(select(AgentIdentity))
+        result = await self._session.execute(select(AgentIdentity).where(_AGENT_ACTIVE_FILTER))
         return list(result.scalars().all())
 
     async def list_with_roles(self) -> List[AgentIdentity]:
@@ -185,8 +190,12 @@ class AgentIdentityRepository:
         log.info("operation_started")
 
         result = await self._session.execute(
-            select(AgentIdentity).options(
-                selectinload(AgentIdentity.role_assignments).selectinload(AgentIdentityRole.target_role)
+            select(AgentIdentity)
+            .where(_AGENT_ACTIVE_FILTER)
+            .options(
+                selectinload(
+                    AgentIdentity.role_assignments.and_(AgentIdentityRole.target_role.has(_ACTIVE_FILTER))
+                ).selectinload(AgentIdentityRole.target_role)
             )
         )
         agents = list(result.scalars().all())
@@ -195,7 +204,9 @@ class AgentIdentityRepository:
         return agents
 
     async def get_by_id(self, agent_identity_id: int) -> AgentIdentity:
-        result = await self._session.execute(select(AgentIdentity).where(AgentIdentity.id == agent_identity_id))
+        result = await self._session.execute(
+            select(AgentIdentity).where(AgentIdentity.id == agent_identity_id, _AGENT_ACTIVE_FILTER)
+        )
         agent_identity = result.scalar_one_or_none()
         if agent_identity is None:
             raise AgentIdentityNotFoundError
@@ -205,7 +216,7 @@ class AgentIdentityRepository:
     async def create(self, dto: AgentIdentityCreate) -> AgentIdentity:
         agent_identity = AgentIdentity(
             agent_label=dto.agent_label,
-            tool_family=dto.tool_family,
+            is_deleted=False,
             created_at=datetime.now(timezone.utc),
         )
 
@@ -217,6 +228,45 @@ class AgentIdentityRepository:
             raise AgentIdentityConflictError from err
 
         return agent_identity
+
+    async def update_label(self, agent_identity_id: int, agent_label: str) -> AgentIdentity:
+        log = self._logger.bind(method="update_label", agent_identity_id=agent_identity_id)
+        result = await self._session.execute(
+            select(AgentIdentity).where(AgentIdentity.id == agent_identity_id, _AGENT_ACTIVE_FILTER)
+        )
+        agent_identity = result.scalar_one_or_none()
+        if agent_identity is None:
+            log.info("agent_identity_update_miss")
+            raise AgentIdentityNotFoundError
+
+        agent_identity.agent_label = agent_label
+
+        try:
+            await self._session.flush()
+        except IntegrityError as err:
+            await self._session.rollback()
+            raise AgentIdentityConflictError from err
+
+        log.info("agent_identity_label_updated")
+        return agent_identity
+
+    async def delete(self, agent_identity_id: int) -> None:
+        log = self._logger.bind(method="delete", agent_identity_id=agent_identity_id)
+        result = await self._session.execute(
+            update(AgentIdentity)
+            .where(AgentIdentity.id == agent_identity_id, _AGENT_ACTIVE_FILTER)
+            .values(is_deleted=True)
+        )
+
+        updated_count = result.rowcount or 0  # type: ignore[attr-defined]
+
+        if updated_count == 0:
+            log.info("agent_identity_delete_miss")
+            raise AgentIdentityNotFoundError
+
+        await self._session.flush()
+
+        log.info("agent_identity_deleted")
 
 
 class AgentIdentityRoleRepository:
@@ -243,7 +293,13 @@ class AgentIdentityRoleRepository:
     async def list_role_ids_for_agent(self, agent_identity_id: int) -> list[int]:
         rows = await self._session.execute(
             select(AgentIdentityRole.target_role_id)
-            .where(AgentIdentityRole.agent_identity_id == agent_identity_id)
+            .join(AgentIdentity, AgentIdentity.id == AgentIdentityRole.agent_identity_id)
+            .join(TargetRole, TargetRole.id == AgentIdentityRole.target_role_id)
+            .where(
+                AgentIdentityRole.agent_identity_id == agent_identity_id,
+                _AGENT_ACTIVE_FILTER,
+                _ACTIVE_FILTER,
+            )
             .order_by(AgentIdentityRole.target_role_id.asc())
         )
         return [row[0] for row in rows.all()]

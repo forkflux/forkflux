@@ -9,3 +9,8 @@ class TargetRoleConflictValidationError(BaseValidationError):
 class TargetRoleNotFoundValidationError(BaseValidationError):
     code = "target_role.not_found"
     msg = "One or more target roles were not found."
+
+
+class AgentIdentityNotFoundValidationError(BaseValidationError):
+    code = "agent_identity.not_found"
+    msg = "Agent identity not found."

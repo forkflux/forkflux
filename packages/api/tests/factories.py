@@ -67,6 +67,7 @@ class AgentIdentityFactory(BaseSQLAlchemyFactory):
     __model__ = AgentIdentity
 
     agent_label = Use(lambda: f"agent-{next(AgentIdentityFactory._counter)}")
+    is_deleted: bool = False
     created_at: datetime = datetime.now(timezone.utc)
     role_assignments: list[AgentIdentityRole] = []
 

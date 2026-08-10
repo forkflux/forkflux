@@ -14,6 +14,7 @@ import type {
   Agent,
   CreateAgentRequest,
   CreateAgentResponse,
+  CreateAgentTokenResponse,
   CreateProfileRequest,
   CreateRoleRequest,
   GetProfileResponse,
@@ -28,6 +29,8 @@ import type {
   StatusCount,
   UnblockJobRequest,
   UnblockJobResponse,
+  UpdateAgentRequest,
+  UpdateAgentResponse,
   UpdateRoleRequest,
 } from '../types/job.ts';
 import type { JobDataSource } from './types.ts';
@@ -129,6 +132,9 @@ const ROLE_NOT_FOUND_CODE = 'target_role.not_found';
 
 /** Backend error code for a target-role-not-found on role update. */
 const ROLE_UPDATE_NOT_FOUND_CODE = 'target_role.not_found';
+
+/** Backend error code for an agent-not-found on agent update. */
+const AGENT_NOT_FOUND_CODE = 'agent_identity.not_found';
 
 /** Maximum length enforced by the backend `CreateRoleRequest` schema. */
 const ROLE_FIELD_MAX_LENGTH = 255;
@@ -266,8 +272,8 @@ export const apiDataSource: JobDataSource = {
    * `GET /api/v1/ui/agents` endpoint.
    *
    * This endpoint requires **no authentication** — no Authorization header is
-   * sent. The response is a JSON array of `{ id, agent_label, tool_family,
-   * created_at, roles }` objects where `roles` is a list of
+   * sent. The response is a JSON array of `{ id, agent_label, created_at,
+   * roles }` objects where `roles` is a list of
    * `{ role_key, role_label }`. An empty array (HTTP 200 with `[]`) is a
    * valid response when no agents exist.
    */
@@ -470,7 +476,7 @@ export const apiDataSource: JobDataSource = {
   /**
    * Create a new agent via `POST /api/v1/ui/agents`.
    *
-   * Sends `agent_label`, `tool_family`, and `target_role_ids` as JSON body.
+   * Sends `agent_label` and `target_role_ids` as JSON body.
    * On success (201) returns a `CreateAgentResponse` that includes the
    * one-time `api_token`.
    *
@@ -485,28 +491,21 @@ export const apiDataSource: JobDataSource = {
    * Client-side length validation (255 chars) is also performed before
    * the request to give immediate feedback without a round-trip.
    */
-  async createAgent(
-    agentLabel: string,
-    toolFamily: string | null,
-    targetRoleIds: number[],
-  ): Promise<CreateAgentResponse> {
-    // Client-side validation mirroring the backend's 255-char limit.
-    if (agentLabel.length > AGENT_FIELD_MAX_LENGTH) {
-      throw new Error(
-        `Agent label must be at most ${AGENT_FIELD_MAX_LENGTH} characters.`,
-      );
-    }
-    if (toolFamily !== null && toolFamily.length > AGENT_FIELD_MAX_LENGTH) {
-      throw new Error(
-        `Tool family must be at most ${AGENT_FIELD_MAX_LENGTH} characters.`,
-      );
-    }
+ async createAgent(
+   agentLabel: string,
+   targetRoleIds: number[],
+ ): Promise<CreateAgentResponse> {
+   // Client-side validation mirroring the backend's 255-char limit.
+   if (agentLabel.length > AGENT_FIELD_MAX_LENGTH) {
+     throw new Error(
+       `Agent label must be at most ${AGENT_FIELD_MAX_LENGTH} characters.`,
+     );
+   }
 
-    const body: CreateAgentRequest = {
-      agent_label: agentLabel,
-      tool_family: toolFamily,
-      target_role_ids: targetRoleIds,
-    };
+   const body: CreateAgentRequest = {
+     agent_label: agentLabel,
+     target_role_ids: targetRoleIds,
+   };
     const res = await postJson(`${getBaseUrl()}/ui/agents`, body);
 
     if (res.status === 422) {
@@ -535,6 +534,222 @@ export const apiDataSource: JobDataSource = {
     }
 
     return (await res.json()) as CreateAgentResponse;
+  },
+
+  /**
+   * Update an existing agent via
+   * `PATCH /api/v1/ui/agents/{agent_id}`.
+   *
+   * Sends `agent_label` and `target_role_ids` as JSON body. On success (200)
+   * returns the updated `UpdateAgentResponse`.
+   *
+   * Error handling distinguishes three kinds of 422 responses:
+   * - **Agent not found** (`detail[0].type === "agent_identity.not_found"`):
+   *   the agent ID no longer exists — throws a user-friendly message.
+   * - **Role not found** (`detail[0].type === "target_role.not_found"`): one
+   *   or more of the selected role IDs no longer exist — throws a
+   *   user-friendly message.
+   * - **Validation** (any other 422, e.g. `"string_too_long"`, `"too_short"`):
+   *   the input failed Pydantic validation — throws the backend's error
+   *   message.
+   *
+   * Client-side length validation (255 chars) is also performed before
+   * the request to give immediate feedback without a round-trip.
+   */
+  async updateAgent(
+    agentId: number,
+    agentLabel: string,
+    targetRoleIds: number[],
+  ): Promise<UpdateAgentResponse> {
+    // Client-side validation mirroring the backend's 255-char limit.
+    if (agentLabel.length > AGENT_FIELD_MAX_LENGTH) {
+      throw new Error(
+        `Agent label must be at most ${AGENT_FIELD_MAX_LENGTH} characters.`,
+      );
+    }
+
+    const body: UpdateAgentRequest = {
+      agent_label: agentLabel,
+      target_role_ids: targetRoleIds,
+    };
+    const res = await patchJson(
+      `${getBaseUrl()}/ui/agents/${agentId}`,
+      body,
+    );
+
+    if (res.status === 422) {
+      let errorBody: ValidationErrorResponse | null = null;
+      try {
+        errorBody = (await res.json()) as ValidationErrorResponse;
+      } catch {
+        // Response body is not JSON — fall through to generic error.
+      }
+
+      const firstError = errorBody?.detail?.[0];
+      if (firstError?.type === AGENT_NOT_FOUND_CODE) {
+        throw new Error(
+          'This agent no longer exists. Please refresh and try again.',
+        );
+      }
+      if (firstError?.type === ROLE_NOT_FOUND_CODE) {
+        throw new Error(
+          'One or more selected roles no longer exist. Please refresh and try again.',
+        );
+      }
+      // Non-role-not-found validation error — use the backend's message.
+      throw new Error(
+        firstError?.msg ?? 'Invalid input. Please check your values.',
+      );
+    }
+    if (!res.ok) {
+      throw new Error(
+        `Request failed: ${res.status} ${res.statusText}`,
+      );
+    }
+
+    return (await res.json()) as UpdateAgentResponse;
+  },
+
+  /**
+   * Delete an existing agent via
+   * `DELETE /api/v1/ui/agents/{agent_id}`.
+   *
+   * Performs a soft-delete on the backend and revokes the agent's API
+   * tokens. On success (204) resolves to `void` — no response body is
+   * returned.
+   *
+   * Error handling distinguishes not-found from other 422 responses:
+   * - **Not found** (`detail[0].type === "agent_identity.not_found"`): the
+   *   agent ID no longer exists (or was already soft-deleted) — throws a
+   *   user-friendly "Agent not found" message.
+   * - **Other 422**: uses the backend's error message or a fallback.
+   */
+  async deleteAgent(agentId: number): Promise<void> {
+    const res = await fetch(`${getBaseUrl()}/ui/agents/${agentId}`, {
+      method: 'DELETE',
+    });
+
+    // 204 No Content — success, nothing to parse.
+    if (res.status === 204) return;
+
+    if (res.status === 422) {
+      let errorBody: ValidationErrorResponse | null = null;
+      try {
+        errorBody = (await res.json()) as ValidationErrorResponse;
+      } catch {
+        // Response body is not JSON — fall through to generic error.
+      }
+
+      const firstError = errorBody?.detail?.[0];
+      if (firstError?.type === AGENT_NOT_FOUND_CODE) {
+        throw new Error(
+          'This agent no longer exists. Please refresh and try again.',
+        );
+      }
+      // Non-not-found validation error — use the backend's message.
+      throw new Error(
+        firstError?.msg ?? 'Invalid input. Please check your values.',
+      );
+    }
+    if (!res.ok) {
+      throw new Error(
+        `Request failed: ${res.status} ${res.statusText}`,
+      );
+    }
+  },
+
+  /**
+   * Revoke all active API tokens for an existing agent via
+   * `DELETE /api/v1/ui/agents/{agent_id}/tokens`.
+   *
+   * On success (204) resolves to `void` — no response body is returned.
+   *
+   * Error handling distinguishes not-found from other 422 responses:
+   * - **Not found** (`detail[0].type === "agent_identity.not_found"`): the
+   *   agent ID no longer exists (or was already soft-deleted) — throws a
+   *   user-friendly "Agent not found" message.
+   * - **Other 422**: uses the backend's error message or a fallback.
+   */
+  async removeAgentToken(agentId: number): Promise<void> {
+    const res = await fetch(`${getBaseUrl()}/ui/agents/${agentId}/tokens`, {
+      method: 'DELETE',
+    });
+
+    // 204 No Content — success, nothing to parse.
+    if (res.status === 204) return;
+
+    if (res.status === 422) {
+      let errorBody: ValidationErrorResponse | null = null;
+      try {
+        errorBody = (await res.json()) as ValidationErrorResponse;
+      } catch {
+        // Response body is not JSON — fall through to generic error.
+      }
+
+      const firstError = errorBody?.detail?.[0];
+      if (firstError?.type === AGENT_NOT_FOUND_CODE) {
+        throw new Error(
+          'This agent no longer exists. Please refresh and try again.',
+        );
+      }
+      // Non-not-found validation error — use the backend's message.
+      throw new Error(
+        firstError?.msg ?? 'Invalid input. Please check your values.',
+      );
+    }
+    if (!res.ok) {
+      throw new Error(
+        `Request failed: ${res.status} ${res.statusText}`,
+      );
+    }
+  },
+
+  /**
+   * Create a new API token for an existing agent via
+   * `POST /api/v1/ui/agents/{agent_id}/tokens`.
+   *
+   * Sends no body. On success (201) returns a `CreateAgentTokenResponse`
+   * that includes the one-time `api_token` — this token is only available
+   * in this response and cannot be retrieved again.
+   *
+   * Error handling distinguishes not-found from other 422 responses:
+   * - **Not found** (`detail[0].type === "agent_identity.not_found"`): the
+   *   agent ID no longer exists (or was already soft-deleted) — throws a
+   *   user-friendly "Agent not found" message.
+   * - **Other 422**: uses the backend's error message or a fallback.
+   */
+  async createAgentToken(agentId: number): Promise<CreateAgentTokenResponse> {
+    const res = await postJson(
+      `${getBaseUrl()}/ui/agents/${agentId}/tokens`,
+      {},
+    );
+
+    if (res.status === 422) {
+      let errorBody: ValidationErrorResponse | null = null;
+      try {
+        errorBody = (await res.json()) as ValidationErrorResponse;
+      } catch {
+        // Response body is not JSON — fall through to generic error.
+      }
+
+      const firstError = errorBody?.detail?.[0];
+      if (firstError?.type === AGENT_NOT_FOUND_CODE) {
+        throw new Error(
+          'This agent no longer exists. Please refresh and try again.',
+        );
+      }
+      // Non-not-found validation error — use the backend's message.
+      throw new Error(
+        firstError?.msg ?? 'Invalid input. Please check your values.',
+      );
+    }
+    if (!res.ok) {
+      throw new Error(
+        `Request failed: ${res.status} ${res.statusText}`,
+      );
+    }
+
+    return (await res.json()) as CreateAgentTokenResponse;
   },
 
   /**

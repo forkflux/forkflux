@@ -53,7 +53,7 @@ async def test_agent_identity_service_get_by_id_propagates_not_found_error() -> 
 
 
 async def test_agent_identity_service_create_agent_delegates_and_returns_identity() -> None:
-    dto = AgentIdentityCreate(agent_label="agent-1", tool_family="forkflux")
+    dto = AgentIdentityCreate(agent_label="agent-1")
     expected_identity = Mock(id=123)
     repository = Mock()
     repository.create = AsyncMock(return_value=expected_identity)
@@ -66,7 +66,7 @@ async def test_agent_identity_service_create_agent_delegates_and_returns_identit
 
 
 async def test_agent_identity_service_create_agent_propagates_conflict_error() -> None:
-    dto = AgentIdentityCreate(agent_label="agent-dup", tool_family=None)
+    dto = AgentIdentityCreate(agent_label="agent-dup")
     repository = Mock()
     repository.create = AsyncMock(side_effect=AgentIdentityConflictError)
     service = AgentIdentityService(agent_identity_repo=repository, trace_id="trace-123")
@@ -77,13 +77,34 @@ async def test_agent_identity_service_create_agent_propagates_conflict_error() -
     repository.create.assert_awaited_once_with(dto)
 
 
+async def test_agent_identity_service_delete_delegates_to_repository() -> None:
+    repository = Mock()
+    repository.delete = AsyncMock()
+    service = AgentIdentityService(agent_identity_repo=repository, trace_id="trace-123")
+
+    result = await service.delete(agent_identity_id=123)
+
+    repository.delete.assert_awaited_once_with(123)
+    assert result is None
+
+
+async def test_agent_identity_service_delete_propagates_not_found_error() -> None:
+    repository = Mock()
+    repository.delete = AsyncMock(side_effect=AgentIdentityNotFoundError)
+    service = AgentIdentityService(agent_identity_repo=repository, trace_id="trace-123")
+
+    with pytest.raises(AgentIdentityNotFoundError):
+        await service.delete(agent_identity_id=999_999)
+
+    repository.delete.assert_awaited_once_with(999_999)
+
+
 async def test_agent_identity_service_list_with_roles_maps_orm_to_dto() -> None:
     target_role = Mock(role_key="backend", role_label="Backend")
     assignment = Mock(target_role=target_role)
     agent = Mock(
         id=1,
         agent_label="agent-1",
-        tool_family="backend",
         created_at=datetime.now(timezone.utc),
         role_assignments=[assignment],
     )
@@ -98,7 +119,6 @@ async def test_agent_identity_service_list_with_roles_maps_orm_to_dto() -> None:
     assert isinstance(result[0], AgentIdentityWithRoles)
     assert result[0].id == 1
     assert result[0].agent_label == "agent-1"
-    assert result[0].tool_family == "backend"
     assert len(result[0].roles) == 1
     assert isinstance(result[0].roles[0], RoleSummary)
     assert result[0].roles[0].role_key == "backend"

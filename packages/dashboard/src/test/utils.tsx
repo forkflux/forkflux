@@ -17,6 +17,7 @@ import type { JobDataSource } from '../services/types.ts'
 import type {
   Agent,
   CreateAgentResponse,
+  CreateAgentTokenResponse,
   Job,
   JobDetail,
   JobListMeta,
@@ -25,6 +26,7 @@ import type {
   Role,
   StatusCount,
   UnblockJobResponse,
+  UpdateAgentResponse,
 } from '../types/job.ts'
 
 // ---------------------------------------------------------------------------
@@ -130,7 +132,6 @@ export function createMockAgent(overrides: Partial<Agent> = {}): Agent {
   return {
     id: 1,
     agent_label: 'frontend-bot',
-    tool_family: 'playwright',
     created_at: '2026-07-16T10:00:00Z',
     roles: [{ role_key: 'frontend', role_label: 'Frontend Engineer' }],
     ...overrides,
@@ -147,8 +148,37 @@ export function createMockCreateAgentResponse(
   return {
     agent_id: 1,
     agent_label: 'frontend-bot',
-    tool_family: 'playwright',
     target_role_ids: [1],
+    api_token: 'ff_mock_abc123token',
+    ...overrides,
+  }
+}
+
+/**
+ * Build an `UpdateAgentResponse` fixture. All fields have sensible defaults;
+ * pass an overrides object to customize only the fields relevant to the test.
+ */
+export function createMockUpdateAgentResponse(
+  overrides: Partial<UpdateAgentResponse> = {},
+): UpdateAgentResponse {
+  return {
+    agent_id: 1,
+    agent_label: 'frontend-bot',
+    target_role_ids: [1],
+    ...overrides,
+  }
+}
+
+/**
+ * Build a `CreateAgentTokenResponse` fixture. All fields have sensible
+ * defaults; pass an overrides object to customize only the fields relevant
+ * to the test.
+ */
+export function createMockCreateAgentTokenResponse(
+  overrides: Partial<CreateAgentTokenResponse> = {},
+): CreateAgentTokenResponse {
+  return {
+    agent_id: 1,
     api_token: 'ff_mock_abc123token',
     ...overrides,
   }
@@ -250,6 +280,12 @@ export function createMockJobService(
     updateRole: vi.fn().mockResolvedValue(createMockRole()),
     deleteRole: vi.fn().mockResolvedValue(undefined),
     createAgent: vi.fn().mockResolvedValue(createMockCreateAgentResponse()),
+    updateAgent: vi.fn().mockResolvedValue(createMockUpdateAgentResponse()),
+    deleteAgent: vi.fn().mockResolvedValue(undefined),
+    createAgentToken: vi
+      .fn()
+      .mockResolvedValue(createMockCreateAgentTokenResponse()),
+    removeAgentToken: vi.fn().mockResolvedValue(undefined),
     unblockJob: vi.fn().mockResolvedValue(DEFAULT_UNBLOCK_RESPONSE),
     getProfile: vi.fn().mockResolvedValue(false),
     createProfile: vi.fn().mockResolvedValue(true),

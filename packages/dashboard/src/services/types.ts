@@ -9,6 +9,7 @@
 import type {
   Agent,
   CreateAgentResponse,
+  CreateAgentTokenResponse,
   JobDetail,
   JobListMeta,
   JobListQuery,
@@ -16,6 +17,7 @@ import type {
   Role,
   StatusCount,
   UnblockJobResponse,
+  UpdateAgentResponse,
 } from '../types/job.ts';
 
 export interface JobDataSource {
@@ -58,10 +60,9 @@ export interface JobDataSource {
    * Fetch all registered agents from the
    * `GET /api/v1/ui/agents` endpoint.
    *
-   * Returns an `Agent[]` with `id`, `agent_label`, `tool_family`,
-   * `created_at`, and `roles` (a list of `AgentRoleSummary` with `role_key`
-   * and `role_label`). An empty array is a valid response when no agents
-   * exist.
+   * Returns an `Agent[]` with `id`, `agent_label`, `created_at`, and `roles`
+   * (a list of `AgentRoleSummary` with `role_key` and `role_label`).
+   * An empty array is a valid response when no agents exist.
    */
   fetchAgents(): Promise<Agent[]>;
 
@@ -104,7 +105,7 @@ export interface JobDataSource {
   /**
    * Create a new agent via `POST /api/v1/ui/agents`.
    *
-   * Sends `agent_label`, `tool_family`, and `target_role_ids` as JSON body.
+   * Sends `agent_label` and `target_role_ids` as JSON body.
    * On success (201) returns a `CreateAgentResponse` that includes the
    * one-time `api_token` — this token is only available in this response
    * and cannot be retrieved again. Throws a typed error on 422 (role not
@@ -112,9 +113,56 @@ export interface JobDataSource {
    */
   createAgent(
     agentLabel: string,
-    toolFamily: string | null,
     targetRoleIds: number[],
   ): Promise<CreateAgentResponse>;
+
+  /**
+   * Update an existing agent via
+   * `PATCH /api/v1/ui/agents/{agent_id}`.
+   *
+   * Sends `agent_label` and `target_role_ids` as JSON body. On success (200)
+   * returns the updated `UpdateAgentResponse`. Throws a typed error on 422 —
+   * an agent-not-found when `agent_id` no longer exists, a role-not-found
+   * when one of the selected role IDs is invalid, or a Pydantic validation
+   * error — so the UI can display a user-friendly message.
+   */
+  updateAgent(
+    agentId: number,
+    agentLabel: string,
+    targetRoleIds: number[],
+  ): Promise<UpdateAgentResponse>;
+
+  /**
+   * Delete an existing agent via
+   * `DELETE /api/v1/ui/agents/{agent_id}`.
+   *
+   * Performs a soft-delete on the backend and revokes the agent's API
+   * tokens. On success (204) resolves to `void` — no response body is
+   * returned. Throws a typed error on 422 (agent not found or already
+   * deleted) so the UI can display a user-friendly message.
+   */
+  deleteAgent(agentId: number): Promise<void>;
+
+  /**
+   * Create a new API token for an existing agent via
+   * `POST /api/v1/ui/agents/{agent_id}/tokens`.
+   *
+   * On success (201) returns a `CreateAgentTokenResponse` that includes the
+   * one-time `api_token` — this token is only available in this response
+   * and cannot be retrieved again. Throws a typed error on 422 (agent not
+   * found) so the UI can display a user-friendly message.
+   */
+  createAgentToken(agentId: number): Promise<CreateAgentTokenResponse>;
+
+  /**
+   * Revoke all active API tokens for an existing agent via
+   * `DELETE /api/v1/ui/agents/{agent_id}/tokens`.
+   *
+   * On success (204) resolves to `void` — no response body is returned.
+   * Throws a typed error on 422 (agent not found or already deleted) so the
+   * UI can display a user-friendly message.
+   */
+  removeAgentToken(agentId: number): Promise<void>;
 
   /**
    * Unblock a blocked job by providing an unblock reason.

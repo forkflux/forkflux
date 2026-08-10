@@ -9,9 +9,11 @@ from forkflux_api.agents.repositories import (
 )
 from forkflux_api.agents.services import (
     AgentApiTokenService,
+    AgentDeleteUseCase,
     AgentIdentityRoleService,
     AgentIdentityService,
     AgentRegistrationUseCase,
+    AgentUpdateUseCase,
     TargetRoleService,
 )
 from forkflux_api.database import get_session
@@ -83,6 +85,32 @@ def get_agent_registration_use_case(
         target_role_service=target_role_service,
         agent_identity_service=agent_identity_service,
         agent_identity_role_service=agent_identity_role_service,
+        agent_api_token_service=agent_api_token_service,
+        trace_id=trace_id,
+    )
+
+
+def get_agent_update_use_case(
+    target_role_service: TargetRoleService = Depends(get_target_role_service),
+    agent_identity_service: AgentIdentityService = Depends(get_agent_identity_service),
+    agent_identity_role_service: AgentIdentityRoleService = Depends(get_agent_identity_roles_service),
+    trace_id: str = Depends(get_trace_id),
+) -> AgentUpdateUseCase:
+    return AgentUpdateUseCase(
+        target_role_service=target_role_service,
+        agent_identity_service=agent_identity_service,
+        agent_identity_role_service=agent_identity_role_service,
+        trace_id=trace_id,
+    )
+
+
+def get_agent_delete_use_case(
+    agent_identity_service: AgentIdentityService = Depends(get_agent_identity_service),
+    agent_api_token_service: AgentApiTokenService = Depends(get_agent_api_token_service),
+    trace_id: str = Depends(get_trace_id),
+) -> AgentDeleteUseCase:
+    return AgentDeleteUseCase(
+        agent_identity_service=agent_identity_service,
         agent_api_token_service=agent_api_token_service,
         trace_id=trace_id,
     )

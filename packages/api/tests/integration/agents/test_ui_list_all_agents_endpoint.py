@@ -10,12 +10,10 @@ async def test_list_all_agents_returns_200_and_all_db_fields_without_auth(
     agent_backend = await AgentIdentityFactory.create(
         db_session,
         agent_label="backend-agent",
-        tool_family="backend",
     )
     agent_frontend = await AgentIdentityFactory.create(
         db_session,
         agent_label="frontend-agent",
-        tool_family=None,
     )
 
     response = await client.get("/api/v1/ui/agents")
@@ -29,14 +27,12 @@ async def test_list_all_agents_returns_200_and_all_db_fields_without_auth(
     backend_item = by_label[agent_backend.agent_label]
     assert backend_item["id"] == agent_backend.id
     assert backend_item["agent_label"] == agent_backend.agent_label
-    assert backend_item["tool_family"] == agent_backend.tool_family
     assert backend_item["created_at"] is not None
     assert backend_item["roles"] == []
 
     frontend_item = by_label[agent_frontend.agent_label]
     assert frontend_item["id"] == agent_frontend.id
     assert frontend_item["agent_label"] == agent_frontend.agent_label
-    assert frontend_item["tool_family"] is None
     assert frontend_item["created_at"] is not None
     assert frontend_item["roles"] == []
 
@@ -67,12 +63,10 @@ async def test_list_all_agents_returns_200_with_assigned_roles(
     agent_with_roles = await AgentIdentityFactory.create(
         db_session,
         agent_label="agent-with-roles",
-        tool_family="backend",
     )
     agent_without_roles = await AgentIdentityFactory.create(
         db_session,
         agent_label="agent-without-roles",
-        tool_family=None,
     )
     await AgentIdentityRoleFactory.create(
         db_session,

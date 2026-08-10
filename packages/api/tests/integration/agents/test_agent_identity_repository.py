@@ -54,6 +54,27 @@ async def test_agent_identity_repository_list_returns_identities(db_session: Asy
     assert second_identity.id in identity_ids
 
 
+async def test_agent_identity_repository_list_excludes_deleted_identities(db_session: AsyncSession) -> None:
+    active_identity = await AgentIdentityFactory.create(
+        db_session,
+        agent_label="agent-list-active",
+    )
+    deleted_identity = await AgentIdentityFactory.create(
+        db_session,
+        agent_label="agent-list-deleted",
+        is_deleted=True,
+    )
+
+    repository = AgentIdentityRepository(session=db_session, trace_id="trace-123")
+
+    identities = await repository.list()
+
+    identity_ids = {identity.id for identity in identities}
+
+    assert active_identity.id in identity_ids
+    assert deleted_identity.id not in identity_ids
+
+
 async def test_agent_identity_repository_get_by_id_raises_not_found(db_session: AsyncSession) -> None:
     repository = AgentIdentityRepository(session=db_session, trace_id="trace-123")
 
@@ -61,11 +82,25 @@ async def test_agent_identity_repository_get_by_id_raises_not_found(db_session: 
         await repository.get_by_id(agent_identity_id=999_999)
 
 
+async def test_agent_identity_repository_get_by_id_raises_not_found_for_deleted_identity(
+    db_session: AsyncSession,
+) -> None:
+    deleted_identity = await AgentIdentityFactory.create(
+        db_session,
+        agent_label="agent-get-deleted",
+        is_deleted=True,
+    )
+
+    repository = AgentIdentityRepository(session=db_session, trace_id="trace-123")
+
+    with pytest.raises(AgentIdentityNotFoundError):
+        await repository.get_by_id(agent_identity_id=deleted_identity.id)
+
+
 async def test_agent_identity_repository_create_persists_and_returns_identity(db_session: AsyncSession) -> None:
     repository = AgentIdentityRepository(session=db_session, trace_id="trace-123")
     dto = AgentIdentityCreate(
         agent_label="agent-create-1",
-        tool_family="tools-v1",
     )
 
     created_identity = await repository.create(dto=dto)
@@ -75,22 +110,84 @@ async def test_agent_identity_repository_create_persists_and_returns_identity(db
     assert isinstance(created_identity, AgentIdentity)
     assert created_identity.id is not None
     assert created_identity.agent_label == "agent-create-1"
-    assert created_identity.tool_family == "tools-v1"
+    assert created_identity.is_deleted is False
     assert created_identity.created_at is not None
     assert fetched_identity is not None
     assert fetched_identity.agent_label == "agent-create-1"
-    assert fetched_identity.tool_family == "tools-v1"
+    assert fetched_identity.is_deleted is False
 
 
 async def test_agent_identity_repository_create_raises_conflict_on_integrity_error(db_session: AsyncSession) -> None:
     repository = AgentIdentityRepository(session=db_session, trace_id="trace-123")
     dto = AgentIdentityCreate(
         agent_label=None,
-        tool_family=None,
     )
 
     with pytest.raises(AgentIdentityConflictError):
         await repository.create(dto=dto)
+
+
+async def test_agent_identity_repository_update_label_updates_label(db_session: AsyncSession) -> None:
+    identity = await AgentIdentityFactory.create(
+        db_session,
+        agent_label="agent-update-label-1",
+    )
+    repository = AgentIdentityRepository(session=db_session, trace_id="trace-123")
+
+    updated_identity = await repository.update_label(agent_identity_id=identity.id, agent_label="renamed-agent")
+
+    assert updated_identity.id == identity.id
+    assert updated_identity.agent_label == "renamed-agent"
+
+
+async def test_agent_identity_repository_update_label_raises_not_found_for_deleted_identity(
+    db_session: AsyncSession,
+) -> None:
+    deleted_identity = await AgentIdentityFactory.create(
+        db_session,
+        agent_label="agent-update-label-deleted",
+        is_deleted=True,
+    )
+    repository = AgentIdentityRepository(session=db_session, trace_id="trace-123")
+
+    with pytest.raises(AgentIdentityNotFoundError):
+        await repository.update_label(agent_identity_id=deleted_identity.id, agent_label="should-not-update")
+
+
+async def test_agent_identity_repository_delete_soft_deletes_identity(db_session: AsyncSession) -> None:
+    identity = await AgentIdentityFactory.create(
+        db_session,
+        agent_label="agent-delete-1",
+    )
+    repository = AgentIdentityRepository(session=db_session, trace_id="trace-123")
+
+    await repository.delete(agent_identity_id=identity.id)
+
+    fetched_identity = await db_session.get(AgentIdentity, identity.id)
+
+    assert fetched_identity is not None
+    assert fetched_identity.is_deleted is True
+
+
+async def test_agent_identity_repository_delete_raises_not_found_for_missing_identity(db_session: AsyncSession) -> None:
+    repository = AgentIdentityRepository(session=db_session, trace_id="trace-123")
+
+    with pytest.raises(AgentIdentityNotFoundError):
+        await repository.delete(agent_identity_id=999_999)
+
+
+async def test_agent_identity_repository_delete_raises_not_found_for_deleted_identity(
+    db_session: AsyncSession,
+) -> None:
+    deleted_identity = await AgentIdentityFactory.create(
+        db_session,
+        agent_label="agent-delete-deleted",
+        is_deleted=True,
+    )
+    repository = AgentIdentityRepository(session=db_session, trace_id="trace-123")
+
+    with pytest.raises(AgentIdentityNotFoundError):
+        await repository.delete(agent_identity_id=deleted_identity.id)
 
 
 async def test_agent_identity_role_repository_assign_persists_and_returns_assignment(db_session: AsyncSession) -> None:
@@ -248,3 +345,118 @@ async def test_agent_identity_repository_list_with_roles_returns_agents_with_eag
 
     agent_without = by_label[agent_without_roles.agent_label]
     assert agent_without.role_assignments == []
+
+
+async def test_agent_identity_repository_list_with_roles_excludes_deleted_identities(
+    db_session: AsyncSession,
+) -> None:
+    active_identity = await AgentIdentityFactory.create(
+        db_session,
+        agent_label="agent-with-roles-active",
+    )
+    deleted_identity = await AgentIdentityFactory.create(
+        db_session,
+        agent_label="agent-with-roles-deleted",
+        is_deleted=True,
+    )
+
+    repository = AgentIdentityRepository(session=db_session, trace_id="trace-123")
+    agents = await repository.list_with_roles()
+
+    by_label = {agent.agent_label: agent for agent in agents}
+
+    assert active_identity.agent_label in by_label
+    assert deleted_identity.agent_label not in by_label
+
+
+async def test_agent_identity_repository_list_with_roles_excludes_soft_deleted_role_assignments(
+    db_session: AsyncSession,
+) -> None:
+    active_role = await TargetRoleFactory.create(
+        db_session,
+        role_key="agent-with-roles-active-role",
+        role_label="Active role",
+    )
+    soft_deleted_role = await TargetRoleFactory.create(
+        db_session,
+        role_key="agent-with-roles-soft-deleted-role",
+        role_label="Soft deleted role",
+        is_deleted=True,
+    )
+    agent = await AgentIdentityFactory.create(
+        db_session,
+        agent_label="agent-with-soft-deleted-role",
+    )
+    await AgentIdentityRoleFactory.create(
+        db_session,
+        agent_identity_id=agent.id,
+        target_role_id=active_role.id,
+        agent_identity=agent,
+        target_role=active_role,
+    )
+    await AgentIdentityRoleFactory.create(
+        db_session,
+        agent_identity_id=agent.id,
+        target_role_id=soft_deleted_role.id,
+        agent_identity=agent,
+        target_role=soft_deleted_role,
+    )
+
+    repository = AgentIdentityRepository(session=db_session, trace_id="trace-123")
+    agents = await repository.list_with_roles()
+
+    by_label = {agent.agent_label: agent for agent in agents}
+    agent_with = by_label[agent.agent_label]
+
+    assert len(agent_with.role_assignments) == 1
+    assert agent_with.role_assignments[0].target_role.role_key == "agent-with-roles-active-role"
+
+
+async def test_agent_identity_role_repository_list_role_ids_for_agent_returns_empty_for_deleted_agent(
+    db_session: AsyncSession,
+) -> None:
+    role = await TargetRoleFactory.create(
+        db_session,
+        role_key="agent-role-list-deleted-role",
+        role_label="Agent role list deleted role",
+    )
+    deleted_identity = await AgentIdentityFactory.create(
+        db_session,
+        agent_label="agent-role-list-deleted-identity",
+        is_deleted=True,
+    )
+    repository = AgentIdentityRoleRepository(session=db_session, trace_id="trace-123")
+    await repository.assign(dto=AgentIdentityRoleAssign(agent_identity_id=deleted_identity.id, target_role_id=role.id))
+
+    role_ids = await repository.list_role_ids_for_agent(agent_identity_id=deleted_identity.id)
+
+    assert role_ids == []
+
+
+async def test_agent_identity_role_repository_list_role_ids_for_agent_excludes_soft_deleted_role(
+    db_session: AsyncSession,
+) -> None:
+    active_role = await TargetRoleFactory.create(
+        db_session,
+        role_key="agent-role-list-active-role",
+        role_label="Agent role list active role",
+    )
+    soft_deleted_role = await TargetRoleFactory.create(
+        db_session,
+        role_key="agent-role-list-soft-deleted-role",
+        role_label="Agent role list soft deleted role",
+        is_deleted=True,
+    )
+    identity = await AgentIdentityFactory.create(
+        db_session,
+        agent_label="agent-role-list-soft-deleted-identity",
+    )
+    repository = AgentIdentityRoleRepository(session=db_session, trace_id="trace-123")
+    await repository.assign(dto=AgentIdentityRoleAssign(agent_identity_id=identity.id, target_role_id=active_role.id))
+    await repository.assign(
+        dto=AgentIdentityRoleAssign(agent_identity_id=identity.id, target_role_id=soft_deleted_role.id)
+    )
+
+    role_ids = await repository.list_role_ids_for_agent(agent_identity_id=identity.id)
+
+    assert role_ids == [active_role.id]
