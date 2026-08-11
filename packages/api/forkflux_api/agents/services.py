@@ -105,6 +105,7 @@ class AgentApiTokenService:
         log.info("operation_started")
 
         token = await self._agent_api_token_repo.get(token_hash)
+        await self._agent_api_token_repo.record_usage(token.id)
 
         log.info("operation_completed", token_id=token.id, agent_id=token.agent_id)
         return token

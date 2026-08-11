@@ -125,6 +125,11 @@ class HandoffJobFactory(BaseSQLAlchemyFactory):
     status: JobStatusEnum = JobStatusEnum.PUBLISHED
     priority: int = JobPriorityEnum.NORMAL.value
     assignee_agent_id: int | None = None
+    # source_requester_type must stay consistent with source_agent_id (DB
+    # constraint chk_source_requester_consistency): AGENT when a source agent
+    # is set, WEBHOOK when source_agent_id is None. The factory auto-generates
+    # a non-null source_agent_id, so AGENT is the consistent default; tests
+    # that pass source_agent_id=None must explicitly set WEBHOOK.
     source_requester_type: SourceRequesterTypeEnum = SourceRequesterTypeEnum.AGENT
     constraints: list[str] = []
     routing_rules: list[Any] | None = None

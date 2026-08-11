@@ -20,23 +20,27 @@ async def test_inbound_webhook_token_service_get_token_delegates_and_returns_tok
     expected_token = Mock(id=777)
     repository = Mock()
     repository.get = AsyncMock(return_value=expected_token)
+    repository.record_usage = AsyncMock()
     service = InboundWebhookTokenService(repo=repository, trace_id="trace-123")
 
     token = await service.get_token(token_hash="token-hash-123")
 
     repository.get.assert_awaited_once_with("token-hash-123")
+    repository.record_usage.assert_awaited_once_with(777)
     assert token is expected_token
 
 
 async def test_inbound_webhook_token_service_get_token_propagates_not_found_error() -> None:
     repository = Mock()
     repository.get = AsyncMock(side_effect=InboundWebhookTokenNotFoundError)
+    repository.record_usage = AsyncMock()
     service = InboundWebhookTokenService(repo=repository, trace_id="trace-123")
 
     with pytest.raises(InboundWebhookTokenNotFoundError):
         await service.get_token(token_hash="missing-token-hash")
 
     repository.get.assert_awaited_once_with("missing-token-hash")
+    repository.record_usage.assert_not_awaited()
 
 
 async def test_inbound_webhook_token_service_create_token_generates_hashes_and_returns_raw_token_and_token(

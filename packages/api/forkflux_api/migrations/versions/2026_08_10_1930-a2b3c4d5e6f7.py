@@ -20,6 +20,10 @@ This migration:
    ``agent_api_token`` but without the ``agent_id`` foreign key — inbound
    webhook tokens are not bound to a registered agent identity.
 
+4. Adds a CHECK constraint (``chk_source_requester_consistency``) enforcing
+   that ``source_requester_type`` is consistent with ``source_agent_id``:
+   ``'agent'`` when a source agent is set, ``'webhook'`` when it is NULL.
+
 Both the ``handoff_job`` operations require ``batch_alter_table`` on
 SQLite for portability (SQLite cannot alter a column in place or add a
 column with a CHECK constraint without a table recreate).
@@ -95,7 +99,15 @@ def upgrade() -> None:
             existing_server_default=None,
         )
 
-    # 4. Create the inbound_webhook_token table.
+    # 4. Enforce source_requester_type consistency with source_agent_id.
+    with op.batch_alter_table("handoff_job", schema=None) as batch_op:
+        batch_op.create_check_constraint(
+            "chk_source_requester_consistency",
+            "(source_agent_id IS NOT NULL AND source_requester_type = 'agent') OR "
+            "(source_agent_id IS NULL AND source_requester_type = 'webhook')",
+        )
+
+    # 5. Create the inbound_webhook_token table.
     id_type = _id_type()
 
     op.create_table(

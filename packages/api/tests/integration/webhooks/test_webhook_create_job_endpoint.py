@@ -8,6 +8,7 @@ from forkflux_api.jobs.constants import (
     SourceRequesterTypeEnum,
 )
 from forkflux_api.jobs.models import HandoffJob, JobArtifact, JobEvent
+from forkflux_api.webhooks.models import InboundWebhookToken
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -64,6 +65,7 @@ async def test_webhook_create_job_returns_201_and_persists_webhook_sourced_job(
         db_session,
         target_role_id=target_role.id,
         source_agent_id=None,
+        source_requester_type=SourceRequesterTypeEnum.WEBHOOK,
     )
     payload = _build_create_job_payload(target_role_key=target_role.role_key, parent_job_id=parent_job.id)
 
@@ -352,6 +354,7 @@ async def test_webhook_create_job_with_unmet_blockers_creates_pending_job(
         target_role_id=target_role.id,
         status=JobStatusEnum.IN_PROGRESS,
         source_agent_id=None,
+        source_requester_type=SourceRequesterTypeEnum.WEBHOOK,
     )
     payload = _build_create_job_payload(target_role_key=target_role.role_key, parent_job_id=None)
     payload["blocked_by"] = [upstream_job.id]
@@ -385,3 +388,35 @@ async def test_webhook_create_job_with_unmet_blockers_creates_pending_job(
         "artifact_count": len(payload["artifacts"]),
         "blocked_by": [upstream_job.id],
     }
+
+
+async def test_webhook_create_job_updates_token_last_used_at(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    raw_token = "valid-webhook-last-used-token"
+    await _create_webhook_token(db_session, raw_token)
+    target_role = await TargetRoleFactory.create(
+        db_session,
+        role_key="webhook-last-used-target-role",
+        role_label="Webhook last used target role",
+    )
+    payload = _build_create_job_payload(target_role_key=target_role.role_key, parent_job_id=None)
+
+    response = await client.post(
+        WEBHOOK_PATH,
+        headers={"Authorization": f"Bearer {raw_token}"},
+        json=payload,
+    )
+
+    assert response.status_code == 201
+
+    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+    result = await db_session.execute(
+        select(InboundWebhookToken)
+        .where(InboundWebhookToken.token_hash == token_hash)
+        .execution_options(populate_existing=True)
+    )
+    token = result.scalar_one()
+
+    assert token.last_used_at is not None

@@ -21,23 +21,27 @@ async def test_agent_api_token_service_get_token_delegates_and_returns_token() -
     expected_token = Mock(id=777, agent_id=17)
     repository = Mock()
     repository.get = AsyncMock(return_value=expected_token)
+    repository.record_usage = AsyncMock()
     service = AgentApiTokenService(agent_api_token_repo=repository, trace_id="trace-123")
 
     token = await service.get_token(token_hash="token-hash-123")
 
     repository.get.assert_awaited_once_with("token-hash-123")
+    repository.record_usage.assert_awaited_once_with(777)
     assert token is expected_token
 
 
 async def test_agent_api_token_service_get_token_propagates_not_found_error() -> None:
     repository = Mock()
     repository.get = AsyncMock(side_effect=AgentApiTokenNotFoundError)
+    repository.record_usage = AsyncMock()
     service = AgentApiTokenService(agent_api_token_repo=repository, trace_id="trace-123")
 
     with pytest.raises(AgentApiTokenNotFoundError):
         await service.get_token(token_hash="missing-token-hash")
 
     repository.get.assert_awaited_once_with("missing-token-hash")
+    repository.record_usage.assert_not_awaited()
 
 
 async def test_agent_api_token_service_create_token_delegates_and_returns_token(

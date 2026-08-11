@@ -185,3 +185,26 @@ async def test_agent_api_token_repository_revoke_returns_zero_when_no_active_tok
     affected_count = await repository.revoke(agent_id=identity.id)
 
     assert affected_count == 0
+
+
+async def test_agent_api_token_repository_record_usage_sets_last_used_at(db_session: AsyncSession) -> None:
+    identity = await AgentIdentityFactory.create(
+        db_session,
+        agent_label="agent-token-record-usage",
+    )
+    token = await AgentApiTokenFactory.create(
+        db_session,
+        token_hash="record-usage-token-hash",
+        agent_id=identity.id,
+        is_active=True,
+        last_used_at=None,
+    )
+
+    repository = AgentApiTokenRepository(session=db_session, trace_id="trace-123")
+
+    await repository.record_usage(token_id=token.id)
+
+    refreshed_token = await db_session.get(AgentApiToken, token.id)
+
+    assert refreshed_token is not None
+    assert refreshed_token.last_used_at is not None
