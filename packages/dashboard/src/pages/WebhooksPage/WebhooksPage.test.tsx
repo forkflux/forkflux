@@ -83,6 +83,27 @@ describe('WebhooksPage', () => {
     })
   })
 
+  describe('docs link', () => {
+    it('renders the inbound webhooks docs link with the correct href', async () => {
+      fetchTokensMock.mockResolvedValue([])
+      renderWithRouter(<WebhooksPage />)
+      await waitFor(() => {
+        expect(
+          screen.getByText(/No inbound webhook tokens yet/),
+        ).toBeInTheDocument()
+      })
+
+      const link = screen.getByRole('link', {
+        name: 'You can find available inbound webhooks here.',
+      })
+      expect(link).toHaveAttribute(
+        'href',
+        'https://docs.forkflux.ai/api-reference/create-job-api-v-1-webhooks-jobs-post',
+      )
+      expect(link).toHaveAttribute('target', '_blank')
+    })
+  })
+
   describe('data rendering', () => {
     it('renders inbound token rows with id, created, and last used', async () => {
       fetchTokensMock.mockResolvedValue([

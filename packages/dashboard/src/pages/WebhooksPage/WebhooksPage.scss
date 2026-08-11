@@ -68,6 +68,23 @@
     max-width: 60ch;
   }
 
+  &__docs-link {
+    font-size: 0.875rem;
+    color: var(--ff-color-primary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+
+    &:hover {
+      color: var(--ff-color-primary-hover, var(--ff-color-primary));
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 2px var(--ff-primary-border);
+      border-radius: 2px;
+    }
+  }
+
   &__add-btn {
     padding: 8px 16px;
     border-radius: var(--ff-radius);
