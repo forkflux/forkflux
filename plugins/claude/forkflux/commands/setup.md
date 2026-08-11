@@ -81,6 +81,7 @@ URL = f"{BASE_URL}/mcp/jobs?limit=5&status=published&status=in_progress&status=b
 TOKEN = os.getenv("FORKFLUX_API_KEY")
 REQUEST_TIMEOUT_SECONDS = 10
 
+
 def fetch_and_display_data():
     if not TOKEN:
         print("Error: FORKFLUX_API_KEY is not set. Set the token before running the statusline.")
@@ -124,16 +125,29 @@ def fetch_and_display_data():
     except Exception as e:
         print(f"\n[An unexpected error occurred]: {e}")
 
+
 def display_table(data):
     headers = [
-        "id", "summary", "status", "priority", "parent_id",
-        "source_agent", "assignee_agent", "target_role", "created_at"
+        "id",
+        "summary",
+        "status",
+        "priority",
+        "parent_id",
+        "source_agent",
+        "assignee_agent",
+        "target_role",
+        "created_at",
     ]
     key_mapping = {
-        "id": "id", "summary": "summary", "status": "status",
-        "priority": "priority", "parent_id": "parent_job_id", "source_agent": "source_agent_label",
-        "assignee_agent": "assignee_agent_label", "target_role": "target_role_key",
-        "created_at": "created_at"
+        "id": "id",
+        "summary": "summary",
+        "status": "status",
+        "priority": "priority",
+        "parent_id": "parent_job_id",
+        "source_agent": "source_agent_label",
+        "assignee_agent": "assignee_agent_label",
+        "target_role": "target_role_key",
+        "created_at": "created_at",
     }
 
     col_widths = {h: len(h) for h in headers}
@@ -167,6 +181,7 @@ def display_table(data):
         print(format_row(row))
 
     print(get_sep_line())
+
 
 if __name__ == "__main__":
     fetch_and_display_data()
