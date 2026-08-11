@@ -28,11 +28,11 @@ classifiers = [
 ]
 
 dependencies = [
-    "fastmcp[tasks]==3.4.5",
+    "fastmcp[tasks]==3.4.7",
     "httpx==0.28.1",
     "pydantic==2.13.4",
-    "pydantic-settings==2.14.2",
-    "uvicorn==0.51.0",
+    "pydantic-settings==2.15.0",
+    "uvicorn==0.52.1",
 ]
 
 [project.urls]
