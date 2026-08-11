@@ -17,6 +17,7 @@ class InboundWebhookTokenService:
         log.info("operation_started")
 
         token = await self.repo.get(token_hash)
+        await self.repo.record_usage(token.id)
 
         log.info("operation_completed", token_id=token.id)
         return token

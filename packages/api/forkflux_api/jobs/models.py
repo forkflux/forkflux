@@ -53,6 +53,11 @@ class HandoffJob(Base):
             "routing_rules IS NULL OR (json_valid(routing_rules) AND json_type(routing_rules) = 'array')",
             name="chk_routing_rules_is_array_or_null",
         ).ddl_if(dialect="sqlite"),
+        CheckConstraint(
+            "(source_agent_id IS NOT NULL AND source_requester_type = 'agent') OR "
+            "(source_agent_id IS NULL AND source_requester_type = 'webhook')",
+            name="chk_source_requester_consistency",
+        ),
         Index("idx_handoff_job_status_created", "status", text("created_at DESC")),
         Index(
             "idx_handoff_job_assignee_status",
@@ -86,7 +91,12 @@ class HandoffJob(Base):
 
     source_agent_id: Mapped[int | None] = mapped_column(ForeignKey("agent_identity.id"), nullable=True)
     source_requester_type: Mapped[SourceRequesterTypeEnum] = mapped_column(
-        Enum(SourceRequesterTypeEnum, name="source_requester_type", native_enum=True),
+        Enum(
+            SourceRequesterTypeEnum,
+            name="source_requester_type",
+            native_enum=True,
+            values_callable=lambda e: [m.value for m in e],
+        ),
         nullable=False,
         default=SourceRequesterTypeEnum.AGENT,
     )

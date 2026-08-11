@@ -158,6 +158,13 @@ class AgentApiTokenRepository:
 
         return agent_api_token
 
+    async def record_usage(self, token_id: int) -> None:
+        last_used_at = datetime.now(timezone.utc)
+        await self._session.execute(
+            update(AgentApiToken).where(AgentApiToken.id == token_id).values(last_used_at=last_used_at)
+        )
+        await self._session.flush()
+
     async def revoke(self, agent_id: int) -> int:
         revoked_at = datetime.now(timezone.utc)
         result = await self._session.execute(

@@ -160,3 +160,21 @@ async def test_inbound_webhook_token_repository_persists_last_used_at(db_session
     assert fetched_token is not None
     assert fetched_token.last_used_at is not None
     assert fetched_token.last_used_at == last_used_at
+
+
+async def test_inbound_webhook_token_repository_record_usage_sets_last_used_at(db_session: AsyncSession) -> None:
+    token = await InboundWebhookTokenFactory.create(
+        db_session,
+        token_hash="record-usage-token-hash",
+        is_active=True,
+        last_used_at=None,
+    )
+
+    repository = InboundWebhookTokenRepository(session=db_session, trace_id="trace-123")
+
+    await repository.record_usage(token_id=token.id)
+
+    refreshed_token = await db_session.get(InboundWebhookToken, token.id)
+
+    assert refreshed_token is not None
+    assert refreshed_token.last_used_at is not None
