@@ -26,13 +26,16 @@ import type { ProfileSlice } from './profileSlice.ts'
 import { createProfileSlice } from './profileSlice.ts'
 import type { RolesSlice } from './rolesSlice.ts'
 import { createRolesSlice } from './rolesSlice.ts'
+import type { WebhooksSlice } from './webhooksSlice.ts'
+import { createWebhooksSlice } from './webhooksSlice.ts'
 
-export type Store = ProfileSlice & RolesSlice & AgentsSlice
+export type Store = ProfileSlice & RolesSlice & AgentsSlice & WebhooksSlice
 
 export const useStore = create<Store>()((...a) => ({
   ...createProfileSlice(...a),
   ...createRolesSlice(...a),
   ...createAgentsSlice(...a),
+  ...createWebhooksSlice(...a),
 }))
 
 /**

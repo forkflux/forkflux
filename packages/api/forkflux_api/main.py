@@ -12,6 +12,8 @@ from forkflux_api.exceptions import BaseValidationError
 from forkflux_api.jobs.mcp_handlers import router as mcp_jobs_router
 from forkflux_api.jobs.ui_handlers import router as ui_jobs_router
 from forkflux_api.profile.ui_handlers import router as ui_profile_router
+from forkflux_api.webhooks.ui_handlers import router as ui_webhooks_router
+from forkflux_api.webhooks.webhook_handler import router as webhook_router
 
 _STATIC_DIR = Path(__file__).parent / "static"
 
@@ -38,6 +40,9 @@ def create_app() -> FastAPI:
     application.include_router(ui_jobs_router, prefix="/api/v1/ui")
     # profile
     application.include_router(ui_profile_router, prefix="/api/v1/ui")
+    # webhooks
+    application.include_router(ui_webhooks_router, prefix="/api/v1/ui")
+    application.include_router(webhook_router, prefix="/api/v1")
 
     # Serve the bundled dashboard (built from packages/dashboard) when the
     # static directory exists. Registered AFTER all API routes so that

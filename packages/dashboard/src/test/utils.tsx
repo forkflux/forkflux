@@ -18,6 +18,8 @@ import type {
   Agent,
   CreateAgentResponse,
   CreateAgentTokenResponse,
+  CreateInboundWebhookTokenResponse,
+  InboundWebhookToken,
   Job,
   JobDetail,
   JobListMeta,
@@ -185,6 +187,36 @@ export function createMockCreateAgentTokenResponse(
 }
 
 /**
+ * Build an `InboundWebhookToken` fixture. All fields have sensible defaults;
+ * pass an overrides object to customize only the fields relevant to the test.
+ */
+export function createMockInboundWebhookToken(
+  overrides: Partial<InboundWebhookToken> = {},
+): InboundWebhookToken {
+  return {
+    id: 1,
+    created_at: '2026-08-11T10:00:00Z',
+    last_used_at: null,
+    ...overrides,
+  }
+}
+
+/**
+ * Build a `CreateInboundWebhookTokenResponse` fixture. All fields have
+ * sensible defaults; pass an overrides object to customize only the fields
+ * relevant to the test.
+ */
+export function createMockCreateInboundWebhookTokenResponse(
+  overrides: Partial<CreateInboundWebhookTokenResponse> = {},
+): CreateInboundWebhookTokenResponse {
+  return {
+    token_id: 1,
+    api_token: 'ff_mock_abc123token',
+    ...overrides,
+  }
+}
+
+/**
  * Build a `JobDetail` fixture. Extends `Job` with context, constraints,
  * artifacts, and lifecycle timestamps.
  */
@@ -286,6 +318,11 @@ export function createMockJobService(
       .fn()
       .mockResolvedValue(createMockCreateAgentTokenResponse()),
     removeAgentToken: vi.fn().mockResolvedValue(undefined),
+    fetchInboundWebhookTokens: vi.fn().mockResolvedValue([]),
+    createInboundWebhookToken: vi
+      .fn()
+      .mockResolvedValue(createMockCreateInboundWebhookTokenResponse()),
+    revokeInboundWebhookToken: vi.fn().mockResolvedValue(undefined),
     unblockJob: vi.fn().mockResolvedValue(DEFAULT_UNBLOCK_RESPONSE),
     getProfile: vi.fn().mockResolvedValue(false),
     createProfile: vi.fn().mockResolvedValue(true),

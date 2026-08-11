@@ -158,7 +158,7 @@ class HandoffJobService:
         self,
         job_data: HandoffJobCreateRequest,
         target_role_id: int,
-        source_agent_id: int,
+        source_agent_id: int | None,
         routing_rules: list[RoutingRuleCreate] | None = None,
     ) -> int:
         log = self._logger.bind(method="create_job")

@@ -6,6 +6,7 @@ import { JobListPage } from './pages/JobListPage/JobListPage'
 import { JobDetailPage } from './pages/JobDetailPage/JobDetailPage'
 import { RolesPage } from './pages/RolesPage/RolesPage'
 import { AgentsPage } from './pages/AgentsPage/AgentsPage'
+import { WebhooksPage } from './pages/WebhooksPage/WebhooksPage'
 import { NotFoundPage } from './pages/NotFoundPage/NotFoundPage'
 
 function App() {
@@ -23,6 +24,7 @@ function App() {
             <Route path="/jobs/:id" element={<JobDetailPage />} />
             <Route path="/roles" element={<RolesPage />} />
             <Route path="/agents" element={<AgentsPage />} />
+            <Route path="/webhooks" element={<WebhooksPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>

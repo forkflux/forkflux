@@ -8,6 +8,7 @@ from forkflux_api.jobs.constants import (
     JobListOrderEnum,
     JobPriorityEnum,
     JobStatusEnum,
+    SourceRequesterTypeEnum,
 )
 from forkflux_api.jobs.models import HandoffJob, JobArtifact
 
@@ -60,13 +61,23 @@ class HandoffJobCreate:
     summary: str
     context_payload: dict[str, Any]
     priority: JobPriorityEnum
-    source_agent_id: int
+    source_agent_id: int | None
     target_role_id: int
     constraints: list[str]
     blocked_by: list[int] = field(default_factory=list)
     routing_rules: list[RoutingRuleCreate] | None = None
     retry_count: int = 0
     max_retries: int = 3
+
+    @property
+    def source_requester_type(self) -> SourceRequesterTypeEnum:
+        """Who initiated the job — derived from whether a source agent is set.
+
+        A job created by a registered agent carries ``source_agent_id`` and is
+        ``AGENT``-initiated; a webhook-created job has no source agent and is
+        ``WEBHOOK``-initiated.
+        """
+        return SourceRequesterTypeEnum.AGENT if self.source_agent_id is not None else SourceRequesterTypeEnum.WEBHOOK
 
 
 @dataclass(slots=True)
@@ -104,7 +115,7 @@ class JobEventCreate:
 class HandoffJobItem:
     job_details: HandoffJob
     target_role_key: str
-    source_agent_label: str
+    source_agent_label: str | None
     assignee_agent_label: str | None
 
 

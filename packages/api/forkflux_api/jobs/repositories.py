@@ -92,6 +92,7 @@ class HandoffJobRepository:
             status=status,
             priority=dto.priority,
             source_agent_id=dto.source_agent_id,
+            source_requester_type=dto.source_requester_type,
             target_role_id=dto.target_role_id,
             assignee_agent_id=None,
             constraints=dto.constraints,
@@ -175,7 +176,7 @@ class HandoffJobRepository:
 
     @staticmethod
     def _map_row_to_list_item(
-        row: Row[tuple[HandoffJob, str, str, str | None]],
+        row: Row[tuple[HandoffJob, str, str | None, str | None]],
     ) -> HandoffJobItem:
         job, target_role_key, source_agent_label, assignee_agent_label = row
         return HandoffJobItem(
@@ -186,7 +187,7 @@ class HandoffJobRepository:
         )
 
     @staticmethod
-    def _base_list_item_stmt() -> Select[tuple[HandoffJob, str, str, str | None]]:
+    def _base_list_item_stmt() -> Select[tuple[HandoffJob, str, str | None, str | None]]:
         source_agent = aliased(AGENT_IDENTITY_TABLE, name="source_agent")
         assignee_agent = aliased(AGENT_IDENTITY_TABLE, name="assignee_agent")
 
@@ -198,10 +199,10 @@ class HandoffJobRepository:
                 assignee_agent.c.agent_label,
             )
             .join(TARGET_ROLE_TABLE, HandoffJob.target_role_id == TARGET_ROLE_TABLE.c.id)
-            .join(source_agent, HandoffJob.source_agent_id == source_agent.c.id)
+            .outerjoin(source_agent, HandoffJob.source_agent_id == source_agent.c.id)
             .outerjoin(assignee_agent, HandoffJob.assignee_agent_id == assignee_agent.c.id)
         )
-        return cast(Select[tuple[HandoffJob, str, str, str | None]], stmt)
+        return cast(Select[tuple[HandoffJob, str, str | None, str | None]], stmt)
 
     async def get(self, job_id: int) -> HandoffJobItem:
         stmt = self._base_list_item_stmt().where(HandoffJob.id == job_id)
@@ -283,7 +284,7 @@ class HandoffJobRepository:
                 HandoffJob.updated_at.label("updated_at"),
             )
             .join(TARGET_ROLE_TABLE, HandoffJob.target_role_id == TARGET_ROLE_TABLE.c.id)
-            .join(source_agent, HandoffJob.source_agent_id == source_agent.c.id)
+            .outerjoin(source_agent, HandoffJob.source_agent_id == source_agent.c.id)
             .outerjoin(assignee_agent, HandoffJob.assignee_agent_id == assignee_agent.c.id)
             .outerjoin(parent_job, HandoffJob.parent_job_id == parent_job.id)
             .where(HandoffJob.id == job_id)
@@ -404,7 +405,7 @@ class HandoffJobRepository:
                 HandoffJob.created_at.label("created_at"),
             )
             .join(TARGET_ROLE_TABLE, HandoffJob.target_role_id == TARGET_ROLE_TABLE.c.id)
-            .join(source_agent, HandoffJob.source_agent_id == source_agent.c.id)
+            .outerjoin(source_agent, HandoffJob.source_agent_id == source_agent.c.id)
             .outerjoin(assignee_agent, HandoffJob.assignee_agent_id == assignee_agent.c.id)
             .outerjoin(parent_job, HandoffJob.parent_job_id == parent_job.id)
         )

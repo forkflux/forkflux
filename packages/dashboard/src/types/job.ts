@@ -71,7 +71,7 @@ export interface Job {
   summary: string;
   status: JobStatus;
   priority: number;
-  source_agent_label: string;
+  source_agent_label: string | null;
   assignee_agent_label: string | null;
   target_role_label: string;
   retry_count: number;
@@ -350,4 +350,34 @@ export interface CreateProfileRequest {
 /** Response from POST /api/v1/ui/profile */
 export interface CreateProfileResponse {
   is_onboarded: boolean;
+}
+
+/**
+ * An inbound webhook token — the structured shape returned by the
+ * `GET /api/v1/ui/webhooks/inbound-tokens` endpoint.
+ *
+ * Inbound webhooks let external systems push jobs into ForkFlux by POSTing to
+ * the webhook URL with this token. The token itself is stored hashed on the
+ * backend and is only ever returned in plaintext once, at creation time (see
+ * `CreateInboundWebhookTokenResponse`). Mirrors the backend
+ * `ListInboundWebhookTokenResponse` Pydantic schema.
+ */
+export interface InboundWebhookToken {
+  id: number;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+/**
+ * Response body for the `POST /api/v1/ui/webhooks/inbound-tokens` endpoint.
+ *
+ * Returned on a successful create (HTTP 201). The `api_token` is a one-time
+ * secret — it is returned only in this response and cannot be retrieved
+ * again. The UI must surface it to the user immediately with a copy mechanism
+ * and a clear warning. Mirrors the backend `CreateInboundWebhookTokenResponse`
+ * Pydantic schema.
+ */
+export interface CreateInboundWebhookTokenResponse {
+  token_id: number;
+  api_token: string;
 }

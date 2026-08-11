@@ -17,6 +17,17 @@ class DependencyTypeEnum(str, Enum):
     REOPEN_OF = "reopen_of"
 
 
+class SourceRequesterTypeEnum(str, Enum):
+    """Who initiated the job creation request.
+
+    AGENT   — a registered CLI agent created the job (``source_agent_id`` is set).
+    WEBHOOK — an external webhook created the job (``source_agent_id`` is NULL).
+    """
+
+    AGENT = "agent"
+    WEBHOOK = "webhook"
+
+
 class JobPriorityEnum(IntEnum):
     LOW = 10
     NORMAL = 20
