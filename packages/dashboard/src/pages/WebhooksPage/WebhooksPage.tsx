@@ -16,6 +16,7 @@ export function WebhooksPage() {
     items: tokens,
     isLoading,
     error,
+    fetchedAt,
     fetch: fetchTokens,
   } = useInboundWebhookTokens()
 
@@ -147,7 +148,10 @@ export function WebhooksPage() {
     }
   }
 
-  if (isLoading) {
+  // Show the full-page loading state only on the initial load (no completed
+  // fetch yet). Background refetches (fetchTokens(true)) keep the existing
+  // page content visible instead of flashing the loading message.
+  if (isLoading && fetchedAt === null) {
     return <div className="ff-webhooks">Loading webhooks…</div>
   }
 

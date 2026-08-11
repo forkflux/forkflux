@@ -49,18 +49,28 @@ def upgrade() -> None:
     """Upgrade schema — nullable source_agent_id + source_requester_type + inbound_webhook_token."""
     bind = op.get_bind()
 
+    # Define the source_requester_type enum once and reuse it. On PostgreSQL it
+    # is a native enum type; on SQLite it is stored as TEXT (non-native).
+    source_requester_type_enum = sa.Enum(
+        "agent",
+        "webhook",
+        name="source_requester_type",
+        native_enum=bind.dialect.name != "sqlite",
+    )
+
+    # Create the native PostgreSQL enum type before referencing it in the
+    # column definition. checkfirst=True makes this idempotent. SQLite has no
+    # native enum type, so it is skipped there.
+    if bind.dialect.name != "sqlite":
+        source_requester_type_enum.create(bind, checkfirst=True)
+
     # 1. Add source_requester_type column as NOT NULL with a server default
     #    so existing rows are backfilled to 'agent'.
     with op.batch_alter_table("handoff_job", schema=None) as batch_op:
         batch_op.add_column(
             sa.Column(
                 "source_requester_type",
-                sa.Enum(
-                    "agent",
-                    "webhook",
-                    name="source_requester_type",
-                    native_enum=bind.dialect.name != "sqlite",
-                ),
+                source_requester_type_enum,
                 nullable=False,
                 server_default="agent",
             )
@@ -72,12 +82,7 @@ def upgrade() -> None:
     with op.batch_alter_table("handoff_job", schema=None) as batch_op:
         batch_op.alter_column(
             "source_requester_type",
-            existing_type=sa.Enum(
-                "agent",
-                "webhook",
-                name="source_requester_type",
-                native_enum=bind.dialect.name != "sqlite",
-            ),
+            existing_type=source_requester_type_enum,
             server_default=None,
         )
 

@@ -55,7 +55,9 @@ export const createWebhooksSlice: StateCreator<
       const { fetchedAt, _inFlight } = get().webhooks
       const fresh = fetchedAt !== null && Date.now() - fetchedAt < CACHE_TTL_MS
       if (!force && fresh) return
-      if (_inFlight) return _inFlight
+      // Coalesce concurrent non-forced fetches onto the in-flight request, but
+      // let force=true start a fresh request even if one is already running.
+      if (!force && _inFlight) return _inFlight
 
       set((s) => ({ webhooks: { ...s.webhooks, isLoading: true, error: null } }))
       const inFlight = jobService
