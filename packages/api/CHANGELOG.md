@@ -1,3 +1,32 @@
+## [1.3.0] - 2026-08-11
+
+### 🏗️ Build System
+
+- Update dependencies
+
+### ⚙️ Miscellaneous Tasks
+
+- *(ui)* Add inbound webhooks docs link to webhooks page
+
+### 🐛 Bug Fixes
+
+- *(ui)* Fix OnboardingGuard loading gate, surface roles loading/error on AgentsPage, and show form-specific refresh-failure messages on OnboardingPage
+- *(api,ui)* Filter soft-deleted roles and harden agent role/label handling
+- *(ui)* Add pending/unblocked to job status filter whitelist
+- *(api,ui)* Create webhook enum idempotently, gate initial loading state, and let forced fetches bypass in-flight coalescing
+- *(api)* Record `last_used_at` on inbound webhook and agent API token auth
+
+### 🚀 Features
+
+- *(ui)* Add Zustand global store for profile, roles, and agents shared state
+- *(api,ui)* Update and delete roles from dashboard
+- *(api,ui)* Agents crud
+- *(api,ui)* Add inbound webhooks
+
+### 🚜 Refactor
+
+- *(ui)* Drop dead edit-key auto-suggest and use merged active role list in mock updateRole
+
 ## [1.2.0] - 2026-08-01
 
 ### 🐛 Bug Fixes
