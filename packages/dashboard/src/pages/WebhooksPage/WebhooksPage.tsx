@@ -200,7 +200,15 @@ export function WebhooksPage() {
             <p className="ff-webhooks__panel-desc">
               Inbound webhooks let external systems push jobs into ForkFlux by
               POSTing to the webhook URL with a token. Create a token to get a
-              one-time secret.
+              one-time secret.{' '}
+              <a
+                className="ff-webhooks__docs-link"
+                href="https://docs.forkflux.ai/api-reference/create-job-api-v-1-webhooks-jobs-post"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                You can find available inbound webhooks here.
+              </a>
             </p>
             <button
               type="button"
