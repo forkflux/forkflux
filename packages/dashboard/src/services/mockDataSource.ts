@@ -25,6 +25,8 @@ import type {
   AgentRoleSummary,
   CreateAgentResponse,
   CreateAgentTokenResponse,
+  CreateInboundWebhookTokenResponse,
+  InboundWebhookToken,
   Job,
   JobDetail,
   JobListMeta,
@@ -99,6 +101,23 @@ const agentOverlay = new Map<number, Agent>();
 const deletedAgentIds = new Set<number>();
 
 /**
+ * In-memory overlay for inbound webhook tokens.
+ *
+ * When a token is created via `createInboundWebhookToken`, it is appended
+ * here so that subsequent `fetchInboundWebhookTokens` calls return the new
+ * token — mirroring how the real API persists rows. Keyed by token `id`.
+ * Revoked tokens are tracked in `revokedInboundTokenIds` so list responses
+ * reflect the revocation.
+ */
+const inboundTokenOverlay = new Map<number, InboundWebhookToken>();
+
+/** In-memory set of revoked inbound webhook token IDs. */
+const revokedInboundTokenIds = new Set<number>();
+
+/** Monotonic id counter for mock inbound webhook tokens. */
+let nextInboundTokenId = 1;
+
+/**
  * In-memory onboarding flag.
  *
  * Defaults to `false` so the onboarding flow triggers on first visit in dev
@@ -142,6 +161,9 @@ export function __resetMockState(): void {
   deletedRoleIds.clear();
   agentOverlay.clear();
   deletedAgentIds.clear();
+  inboundTokenOverlay.clear();
+  revokedInboundTokenIds.clear();
+  nextInboundTokenId = 1;
 }
 
 /**
@@ -719,6 +741,62 @@ export const mockDataSource: JobDataSource = {
       agent_id: agentId,
       api_token: token,
     };
+  },
+
+  /**
+   * Fetch all active inbound webhook tokens (mock). Mirrors the API data
+   * source contract: returns an `InboundWebhookToken[]` from the in-memory
+   * overlay, excluding any revoked tokens.
+   */
+  fetchInboundWebhookTokens(): Promise<InboundWebhookToken[]> {
+    const tokens = Array.from(inboundTokenOverlay.values()).filter(
+      (t) => !revokedInboundTokenIds.has(t.id),
+    );
+    return Promise.resolve(tokens);
+  },
+
+  /**
+   * Create a new inbound webhook token (mock). Mirrors the API data source
+   * contract: returns a `CreateInboundWebhookTokenResponse` with a fake
+   * one-time `api_token` and persists the token in the in-memory overlay.
+   */
+  async createInboundWebhookToken(): Promise<CreateInboundWebhookTokenResponse> {
+    // Simulate a small delay for realism.
+    await new Promise((r) => setTimeout(r, 100));
+
+    const id = nextInboundTokenId++;
+    const token = `ff_mock_${Math.random().toString(36).slice(2, 18)}`;
+    inboundTokenOverlay.set(id, {
+      id,
+      created_at: new Date().toISOString(),
+      last_used_at: null,
+    });
+
+    return { token_id: id, api_token: token };
+  },
+
+  /**
+   * Revoke an inbound webhook token (mock). Mirrors the API data source
+   * contract: resolves to `void` on success.
+   *
+   * Throws a typed error when the token ID does not exist or was already
+   * revoked, matching the API source and the backend's 422
+   * `inbound_webhook_token.not_found` response.
+   */
+  async revokeInboundWebhookToken(tokenId: number): Promise<void> {
+    // Simulate a small delay for realism.
+    await new Promise((r) => setTimeout(r, 100));
+
+    if (
+      !inboundTokenOverlay.has(tokenId) ||
+      revokedInboundTokenIds.has(tokenId)
+    ) {
+      throw new Error(
+        'This webhook token no longer exists. Please refresh and try again.',
+      );
+    }
+
+    revokedInboundTokenIds.add(tokenId);
   },
 
   /**

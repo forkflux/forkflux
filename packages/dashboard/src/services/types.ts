@@ -10,6 +10,8 @@ import type {
   Agent,
   CreateAgentResponse,
   CreateAgentTokenResponse,
+  CreateInboundWebhookTokenResponse,
+  InboundWebhookToken,
   JobDetail,
   JobListMeta,
   JobListQuery,
@@ -172,6 +174,37 @@ export interface JobDataSource {
    * can display a user-friendly message.
    */
   unblockJob(id: number, unblockReason: string): Promise<UnblockJobResponse>;
+
+  /**
+   * Fetch all active inbound webhook tokens from the
+   * `GET /api/v1/ui/webhooks/inbound-tokens` endpoint.
+   *
+   * Returns an `InboundWebhookToken[]` with `id`, `created_at`, and
+   * `last_used_at` for each token. An empty array is a valid response when
+   * no tokens exist.
+   */
+  fetchInboundWebhookTokens(): Promise<InboundWebhookToken[]>;
+
+  /**
+   * Create a new inbound webhook token via
+   * `POST /api/v1/ui/webhooks/inbound-tokens`.
+   *
+   * Sends no body. On success (201) returns a
+   * `CreateInboundWebhookTokenResponse` that includes the one-time
+   * `api_token` — this token is only available in this response and cannot
+   * be retrieved again.
+   */
+  createInboundWebhookToken(): Promise<CreateInboundWebhookTokenResponse>;
+
+  /**
+   * Revoke an inbound webhook token via
+   * `DELETE /api/v1/ui/webhooks/inbound-tokens/{token_id}`.
+   *
+   * On success (204) resolves to `void` — no response body is returned.
+   * Throws a typed error on 422 (token not found) so the UI can display a
+   * user-friendly message.
+   */
+  revokeInboundWebhookToken(tokenId: number): Promise<void>;
 
   /** Check whether the user has completed onboarding. */
   getProfile(): Promise<boolean>;

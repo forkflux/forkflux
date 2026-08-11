@@ -4,9 +4,15 @@ from itertools import count
 from typing import Any, TypeVar
 
 from forkflux_api.agents.models import AgentApiToken, AgentIdentity, AgentIdentityRole, TargetRole
-from forkflux_api.jobs.constants import DependencyTypeEnum, JobPriorityEnum, JobStatusEnum
+from forkflux_api.jobs.constants import (
+    DependencyTypeEnum,
+    JobPriorityEnum,
+    JobStatusEnum,
+    SourceRequesterTypeEnum,
+)
 from forkflux_api.jobs.models import HandoffJob, JobArtifact, JobDependency, JobEvent
 from forkflux_api.profile.models import Profile
+from forkflux_api.webhooks.models import InboundWebhookToken
 from polyfactory import AsyncPersistenceProtocol
 from polyfactory.factories.sqlalchemy_factory import SQLAASyncPersistence, SQLAlchemyFactory
 from polyfactory.fields import Use
@@ -98,6 +104,18 @@ class AgentApiTokenFactory(BaseSQLAlchemyFactory):
     created_at: datetime = datetime.now(timezone.utc)
 
 
+class InboundWebhookTokenFactory(BaseSQLAlchemyFactory):
+    __model__ = InboundWebhookToken
+
+    token_hash = Use(
+        lambda: hashlib.sha256(f"inbound-token-{next(InboundWebhookTokenFactory._counter)}".encode()).hexdigest()
+    )
+    is_active: bool = True
+    created_at: datetime = datetime.now(timezone.utc)
+    last_used_at: datetime | None = None
+    revoked_at: datetime | None = None
+
+
 class HandoffJobFactory(BaseSQLAlchemyFactory):
     __model__ = HandoffJob
 
@@ -107,6 +125,7 @@ class HandoffJobFactory(BaseSQLAlchemyFactory):
     status: JobStatusEnum = JobStatusEnum.PUBLISHED
     priority: int = JobPriorityEnum.NORMAL.value
     assignee_agent_id: int | None = None
+    source_requester_type: SourceRequesterTypeEnum = SourceRequesterTypeEnum.AGENT
     constraints: list[str] = []
     routing_rules: list[Any] | None = None
     retry_count: int = 0

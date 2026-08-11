@@ -43,6 +43,15 @@ export function Header() {
             Agents
           </NavLink>
 
+          <NavLink
+            to="/webhooks"
+            className={({ isActive }) =>
+              `ff-header__nav-link${isActive ? ' ff-header__nav-link--active' : ''}`
+            }
+          >
+            Webhooks
+          </NavLink>
+
           <ThemeToggle />
         </nav>
       </div>

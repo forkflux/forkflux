@@ -94,7 +94,7 @@ class HandoffJobListItem(BaseModel):
     summary: str
     status: JobStatusEnum
     priority: JobPriorityEnum
-    source_agent_label: str
+    source_agent_label: str | None
     assignee_agent_label: str | None
     target_role_key: str
     retry_count: int
@@ -113,7 +113,7 @@ class HandoffJobWithArtifactsItem(BaseModel):
     status: JobStatusEnum
     priority: JobPriorityEnum
 
-    source_agent_label: str
+    source_agent_label: str | None
     assignee_agent_label: str | None
     target_role_key: str
 

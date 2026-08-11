@@ -192,7 +192,7 @@ export function JobDetailPage() {
         <div className="ff-detail__field">
           <span className="ff-detail__label">Source Agent</span>
           <span className="ff-detail__value ff-detail__value--mono">
-            {detail.source_agent_label}
+            {detail.source_agent_label ?? '—'}
           </span>
         </div>
         <div className="ff-detail__field">

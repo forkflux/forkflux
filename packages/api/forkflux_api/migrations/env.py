@@ -8,6 +8,8 @@ import alembic_postgresql_enum  # noqa: F401
 # Import all models so that Base.metadata is populated for autogenerate.
 import forkflux_api.agents.models  # noqa: F401
 import forkflux_api.jobs.models  # noqa: F401
+import forkflux_api.profile.models  # noqa: F401
+import forkflux_api.webhooks.models  # noqa: F401
 from alembic import context
 from sqlalchemy.ext.asyncio import AsyncEngine
 

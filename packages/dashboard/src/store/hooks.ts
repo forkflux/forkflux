@@ -18,7 +18,7 @@
 
 import { useStore } from './index.ts'
 import { useShallow } from 'zustand/react/shallow'
-import type { Agent, Role } from '../types/job.ts'
+import type { Agent, InboundWebhookToken, Role } from '../types/job.ts'
 
 export interface UseProfile {
   isOnboarded: boolean | null
@@ -82,6 +82,28 @@ export function useAgents(): UseAgents {
       fetch: s.agents.fetch,
       invalidate: s.agents.invalidate,
       addLocal: s.agents.addLocal,
+    })),
+  )
+}
+
+export interface UseInboundWebhookTokens {
+  items: InboundWebhookToken[]
+  isLoading: boolean
+  error: string | null
+  fetchedAt: number | null
+  fetch: (force?: boolean) => Promise<void>
+  invalidate: () => void
+}
+
+export function useInboundWebhookTokens(): UseInboundWebhookTokens {
+  return useStore(
+    useShallow((s) => ({
+      items: s.webhooks.inboundTokens,
+      isLoading: s.webhooks.isLoading,
+      error: s.webhooks.error,
+      fetchedAt: s.webhooks.fetchedAt,
+      fetch: s.webhooks.fetch,
+      invalidate: s.webhooks.invalidate,
     })),
   )
 }

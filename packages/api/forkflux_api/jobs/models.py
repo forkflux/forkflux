@@ -18,7 +18,7 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Mapped, mapped_column
 
 from forkflux_api.database import Base, UTCDateTime
-from forkflux_api.jobs.constants import DependencyTypeEnum, JobStatusEnum
+from forkflux_api.jobs.constants import DependencyTypeEnum, JobStatusEnum, SourceRequesterTypeEnum
 
 JSON_TYPE = JSON().with_variant(postgresql.JSONB(astext_type=Text()), "postgresql")
 # JSON type that stores Python None as SQL NULL (not JSON 'null').
@@ -84,7 +84,12 @@ class HandoffJob(Base):
     )
     priority: Mapped[int] = mapped_column(SmallInteger, nullable=False)
 
-    source_agent_id: Mapped[int] = mapped_column(ForeignKey("agent_identity.id"), nullable=False)
+    source_agent_id: Mapped[int | None] = mapped_column(ForeignKey("agent_identity.id"), nullable=True)
+    source_requester_type: Mapped[SourceRequesterTypeEnum] = mapped_column(
+        Enum(SourceRequesterTypeEnum, name="source_requester_type", native_enum=True),
+        nullable=False,
+        default=SourceRequesterTypeEnum.AGENT,
+    )
     target_role_id: Mapped[int] = mapped_column(ForeignKey("target_role.id"), nullable=False)
     assignee_agent_id: Mapped[int | None] = mapped_column(ForeignKey("agent_identity.id"), nullable=True)
 

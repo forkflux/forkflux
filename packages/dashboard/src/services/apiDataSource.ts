@@ -15,9 +15,11 @@ import type {
   CreateAgentRequest,
   CreateAgentResponse,
   CreateAgentTokenResponse,
+  CreateInboundWebhookTokenResponse,
   CreateProfileRequest,
   CreateRoleRequest,
   GetProfileResponse,
+  InboundWebhookToken,
   JobDetail,
   JobListMeta,
   JobListQuery,
@@ -135,6 +137,9 @@ const ROLE_UPDATE_NOT_FOUND_CODE = 'target_role.not_found';
 
 /** Backend error code for an agent-not-found on agent update. */
 const AGENT_NOT_FOUND_CODE = 'agent_identity.not_found';
+
+/** Backend error code for an inbound-webhook-token-not-found on revoke. */
+const INBOUND_WEBHOOK_TOKEN_NOT_FOUND_CODE = 'inbound_webhook_token.not_found';
 
 /** Maximum length enforced by the backend `CreateRoleRequest` schema. */
 const ROLE_FIELD_MAX_LENGTH = 255;
@@ -750,6 +755,91 @@ export const apiDataSource: JobDataSource = {
     }
 
     return (await res.json()) as CreateAgentTokenResponse;
+  },
+
+  /**
+   * Fetch all active inbound webhook tokens from the
+   * `GET /api/v1/ui/webhooks/inbound-tokens` endpoint.
+   *
+   * Returns an `InboundWebhookToken[]` with `id`, `created_at`, and
+   * `last_used_at` for each token. An empty array is a valid response when
+   * no tokens exist.
+   */
+  fetchInboundWebhookTokens(): Promise<InboundWebhookToken[]> {
+    return fetchJson<InboundWebhookToken[]>(
+      `${getBaseUrl()}/ui/webhooks/inbound-tokens`,
+    );
+  },
+
+  /**
+   * Create a new inbound webhook token via
+   * `POST /api/v1/ui/webhooks/inbound-tokens`.
+   *
+   * Sends no body. On success (201) returns a
+   * `CreateInboundWebhookTokenResponse` that includes the one-time
+   * `api_token` — this token is only available in this response and cannot
+   * be retrieved again.
+   */
+  async createInboundWebhookToken(): Promise<CreateInboundWebhookTokenResponse> {
+    const res = await postJson(
+      `${getBaseUrl()}/ui/webhooks/inbound-tokens`,
+      {},
+    );
+
+    if (!res.ok) {
+      throw new Error(
+        `Request failed: ${res.status} ${res.statusText}`,
+      );
+    }
+
+    return (await res.json()) as CreateInboundWebhookTokenResponse;
+  },
+
+  /**
+   * Revoke an inbound webhook token via
+   * `DELETE /api/v1/ui/webhooks/inbound-tokens/{token_id}`.
+   *
+   * On success (204) resolves to `void` — no response body is returned.
+   *
+   * Error handling distinguishes not-found from other 422 responses:
+   * - **Not found** (`detail[0].type === "inbound_webhook_token.not_found"`):
+   *   the token ID no longer exists (or was already revoked) — throws a
+   *   user-friendly "Token not found" message.
+   * - **Other 422**: uses the backend's error message or a fallback.
+   */
+  async revokeInboundWebhookToken(tokenId: number): Promise<void> {
+    const res = await fetch(
+      `${getBaseUrl()}/ui/webhooks/inbound-tokens/${tokenId}`,
+      { method: 'DELETE' },
+    );
+
+    // 204 No Content — success, nothing to parse.
+    if (res.status === 204) return;
+
+    if (res.status === 422) {
+      let errorBody: ValidationErrorResponse | null = null;
+      try {
+        errorBody = (await res.json()) as ValidationErrorResponse;
+      } catch {
+        // Response body is not JSON — fall through to generic error.
+      }
+
+      const firstError = errorBody?.detail?.[0];
+      if (firstError?.type === INBOUND_WEBHOOK_TOKEN_NOT_FOUND_CODE) {
+        throw new Error(
+          'This webhook token no longer exists. Please refresh and try again.',
+        );
+      }
+      // Non-not-found validation error — use the backend's message.
+      throw new Error(
+        firstError?.msg ?? 'Invalid input. Please check your values.',
+      );
+    }
+    if (!res.ok) {
+      throw new Error(
+        `Request failed: ${res.status} ${res.statusText}`,
+      );
+    }
   },
 
   /**

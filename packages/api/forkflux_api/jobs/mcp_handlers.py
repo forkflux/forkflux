@@ -4,7 +4,7 @@ from fastapi import status as http_status
 from forkflux_api.agents.dependencies import get_agent_identity_roles_service
 from forkflux_api.agents.models import AgentIdentity, TargetRole
 from forkflux_api.agents.services import AgentIdentityRoleService
-from forkflux_api.dependencies import get_current_agent, verify_token
+from forkflux_api.dependencies import get_current_agent, verify_agent_token
 from forkflux_api.jobs.api_exceptions import (
     HandoffJobClaimValidationError,
     HandoffJobIdentityValidationError,
@@ -40,7 +40,7 @@ from forkflux_api.jobs.mcp_schemas import (
 )
 from forkflux_api.jobs.services import HandoffJobService
 
-router = APIRouter(prefix="/jobs", tags=["mcp"], dependencies=[Depends(verify_token)])
+router = APIRouter(prefix="/jobs", tags=["mcp"], dependencies=[Depends(verify_agent_token)])
 
 
 @router.post(

@@ -141,6 +141,14 @@ describe('JobDetailPage', () => {
       })
     })
 
+    it('renders an em-dash when the source agent label is null (webhook job)', async () => {
+      setDetailResponse(createMockJobDetail({ source_agent_label: null }))
+      renderDetailPage('/jobs/42')
+      await waitFor(() => {
+        expect(screen.getAllByText('—').length).toBeGreaterThan(0)
+      })
+    })
+
     it('renders the target role', async () => {
       setDetailResponse(detail)
       renderDetailPage('/jobs/42')

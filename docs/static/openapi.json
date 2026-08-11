@@ -1281,6 +1281,131 @@
           }
         }
       }
+    },
+    "/api/v1/ui/webhooks/inbound-tokens": {
+      "get": {
+        "tags": [
+          "ui"
+        ],
+        "summary": "List Inbound Webhook Tokens",
+        "operationId": "list_inbound_webhook_tokens_api_v1_ui_webhooks_inbound_tokens_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ListInboundWebhookTokenResponse"
+                  },
+                  "type": "array",
+                  "title": "Response List Inbound Webhook Tokens Api V1 Ui Webhooks Inbound Tokens Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ui"
+        ],
+        "summary": "Create Inbound Webhook Token",
+        "operationId": "create_inbound_webhook_token_api_v1_ui_webhooks_inbound_tokens_post",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateInboundWebhookTokenResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ui/webhooks/inbound-tokens/{token_id}": {
+      "delete": {
+        "tags": [
+          "ui"
+        ],
+        "summary": "Revoke Inbound Webhook Token",
+        "operationId": "revoke_inbound_webhook_token_api_v1_ui_webhooks_inbound_tokens__token_id__delete",
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Token Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/jobs": {
+      "post": {
+        "tags": [
+          "webhooks"
+        ],
+        "summary": "Create Job",
+        "operationId": "create_job_api_v1_webhooks_jobs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandoffJobCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoffJobCreateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -1384,6 +1509,24 @@
           "api_token"
         ],
         "title": "CreateAgentTokenResponse"
+      },
+      "CreateInboundWebhookTokenResponse": {
+        "properties": {
+          "token_id": {
+            "type": "integer",
+            "title": "Token Id"
+          },
+          "api_token": {
+            "type": "string",
+            "title": "Api Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token_id",
+          "api_token"
+        ],
+        "title": "CreateInboundWebhookTokenResponse"
       },
       "CreateProfileRequest": {
         "properties": {
@@ -1685,7 +1828,14 @@
             "$ref": "#/components/schemas/JobPriorityEnum"
           },
           "source_agent_label": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Source Agent Label"
           },
           "assignee_agent_label": {
@@ -1929,7 +2079,14 @@
             "$ref": "#/components/schemas/JobPriorityEnum"
           },
           "source_agent_label": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Source Agent Label"
           },
           "assignee_agent_label": {
@@ -2407,7 +2564,14 @@
             "$ref": "#/components/schemas/JobPriorityEnum"
           },
           "source_agent_label": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Source Agent Label"
           },
           "assignee_agent_label": {
@@ -2698,7 +2862,14 @@
             "$ref": "#/components/schemas/JobPriorityEnum"
           },
           "source_agent_label": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Source Agent Label"
           },
           "assignee_agent_label": {
@@ -2809,6 +2980,38 @@
           "created_at"
         ],
         "title": "ListAgentsResponse"
+      },
+      "ListInboundWebhookTokenResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "last_used_at"
+        ],
+        "title": "ListInboundWebhookTokenResponse"
       },
       "RoutingRule": {
         "properties": {

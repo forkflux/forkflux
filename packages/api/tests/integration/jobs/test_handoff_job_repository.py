@@ -2,7 +2,12 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from forkflux_api.agents.models import AgentIdentity, TargetRole
-from forkflux_api.jobs.constants import JobListOrderEnum, JobPriorityEnum, JobStatusEnum
+from forkflux_api.jobs.constants import (
+    JobListOrderEnum,
+    JobPriorityEnum,
+    JobStatusEnum,
+    SourceRequesterTypeEnum,
+)
 from forkflux_api.jobs.dto import HandoffJobCreate, HandoffJobFilterParams
 from forkflux_api.jobs.exceptions import HandoffJobConflictError, HandoffJobHasChildrenError, HandoffJobNotFoundError
 from forkflux_api.jobs.models import HandoffJob, JobArtifact, JobEvent
@@ -82,6 +87,46 @@ async def test_handoff_job_repository_create_persists_and_applies_defaults(db_se
     persisted_target_role = await db_session.get(TargetRole, target_role.id)
     assert persisted_source_agent is not None
     assert persisted_target_role is not None
+
+
+async def test_handoff_job_repository_create_webhook_job_with_null_source(
+    db_session: AsyncSession,
+) -> None:
+    """A webhook-created job has a NULL source_agent_id and WEBHOOK requester type,
+    and still appears in list/detail queries (outer join on source agent)."""
+    target_role = await TargetRoleFactory.create(
+        db_session,
+        role_key="handoff-webhook-target-role",
+        role_label="Handoff webhook target role",
+    )
+    repository = HandoffJobRepository(session=db_session, trace_id="trace-123")
+    dto = HandoffJobCreate(
+        parent_job_id=None,
+        summary="Webhook-created handoff",
+        context_payload={"ticket_id": "TCK-99", "source": "webhook"},
+        priority=JobPriorityEnum.NORMAL,
+        source_agent_id=None,
+        target_role_id=target_role.id,
+        constraints=[],
+    )
+
+    assert dto.source_requester_type == SourceRequesterTypeEnum.WEBHOOK
+
+    created_job = await repository.create(dto=dto, status=JobStatusEnum.PUBLISHED)
+    fetched_job = await db_session.get(HandoffJob, created_job.id)
+
+    assert fetched_job is not None
+    assert fetched_job.source_agent_id is None
+    assert fetched_job.source_requester_type == SourceRequesterTypeEnum.WEBHOOK
+
+    # The job must be visible in list and detail queries despite the NULL source.
+    item = await repository.get(created_job.id)
+    assert item.job_details.id == created_job.id
+    assert item.source_agent_label is None
+
+    ui_item = await repository.ui_get(created_job.id)
+    assert ui_item.id == created_job.id
+    assert ui_item.source_agent_label is None
 
 
 async def test_handoff_job_factory_uses_database_identity_sequence(db_session: AsyncSession) -> None:

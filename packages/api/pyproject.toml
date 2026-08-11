@@ -83,7 +83,7 @@ sqlalchemy.url = "driver_not_set"
 root_package = "forkflux_api"
 
 [[tool.importlinter.contracts]]
-name = "Jobs core must not import agents"
+name = "Jobs core must not import other modules"
 type = "forbidden"
 source_modules = [
     "forkflux_api.jobs.services",
@@ -92,10 +92,12 @@ source_modules = [
 ]
 forbidden_modules = [
     "forkflux_api.agents",
+    "forkflux_api.profile",
+    "forkflux_api.webhooks",
 ]
 
 [[tool.importlinter.contracts]]
-name = "Agents core must not import jobs"
+name = "Agents core must not import other modules"
 type = "forbidden"
 source_modules = [
     "forkflux_api.agents.services",
@@ -104,4 +106,34 @@ source_modules = [
 ]
 forbidden_modules = [
     "forkflux_api.jobs",
+    "forkflux_api.profile",
+    "forkflux_api.webhooks",
+]
+
+[[tool.importlinter.contracts]]
+name = "Profile core must not import other modules"
+type = "forbidden"
+source_modules = [
+    "forkflux_api.profile.services",
+    "forkflux_api.profile.repositories",
+    "forkflux_api.profile.models",
+]
+forbidden_modules = [
+    "forkflux_api.jobs",
+    "forkflux_api.agents",
+    "forkflux_api.webhooks",
+]
+
+[[tool.importlinter.contracts]]
+name = "Webhooks core must not import other modules"
+type = "forbidden"
+source_modules = [
+    "forkflux_api.webhooks.services",
+    "forkflux_api.webhooks.repositories",
+    "forkflux_api.webhooks.models",
+]
+forbidden_modules = [
+    "forkflux_api.jobs",
+    "forkflux_api.agents",
+    "forkflux_api.profile",
 ]

@@ -15,7 +15,7 @@ class JobUiListItem(BaseModel):
     summary: str
     status: JobStatusEnum
     priority: JobPriorityEnum
-    source_agent_label: str
+    source_agent_label: str | None
     assignee_agent_label: str | None
     target_role_label: str
     retry_count: int
@@ -80,7 +80,7 @@ class JobUiDetailItem(BaseModel):
     status: JobStatusEnum
     priority: JobPriorityEnum
 
-    source_agent_label: str
+    source_agent_label: str | None
     assignee_agent_label: str | None
     target_role_label: str
 
